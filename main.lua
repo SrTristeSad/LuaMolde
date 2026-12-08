@@ -2,11 +2,19 @@
 local lm=require('luamolde')
 local V,L=require('luamolde.view'),require('luamolde.loveview')
 local cube=require('examples.cube')
+local D=require('luamolde.depthview')
+local depthRenderer,depthError
+local perspective=true
 local renderer,texture,binding,anatomy,player,tissue,muscle,ts,ms,pose,skin
 local scene,fold,flat,wire,bones,volumes,boxes,surface,paused,textured=2,1,false,true,true,false,false,true,false,true
 local yaw,pitch,zoom=.4,.15,1
 function love.load()
-  love.window.setMode(1000,700,{resizable=true,minwidth=640,minheight=480})
+  local ok=love.window.setMode(1000,700,{resizable=true,minwidth=640,minheight=480,depth=24})
+  if not ok then love.window.setMode(1000,700,{resizable=true,minwidth=640,minheight=480}) end
+  local _,_,flags=love.window.getMode()
+  if ok and (flags.depth or 0)>0 then
+    local success,result=pcall(D.new);if success then depthRenderer=result else depthError=tostring(result) end
+  else depthError='Depth buffer unavailable' end
   love.window.setTitle('LuaMolde | Geometry Lab')
   renderer=L.new();local data=love.image.newImageData(128,128)
   for y=0,127 do for x=0,127 do local k=(math.floor(x/16)+math.floor(y/16))%2==0 and .95 or .62;data:setPixel(x,y,k,k,k,1) end end
@@ -35,18 +43,27 @@ function love.update(dt)
   end
 end
 function love.draw()
-  local g=love.graphics;local w,h=g.getDimensions();g.clear(.075,.095,.13,1)
+  local g=love.graphics;local w,h=g.getDimensions();g.clear(.075,.095,.13,1,true,true)
   local c=V.camera{yaw=yaw,pitch=pitch,x=w/2,y=h/2+12,scale=math.min(w,h)*(scene==1 and .19 or .038)*zoom,center=scene==1 and {.5,.5,0} or {0,9,0}}
   local mesh=skin
   if scene==1 then mesh=lm.Origami.pose(cube.model,nil,fold)
   elseif flat then mesh={vertices=lm.Mesh.position(binding.mesh,0),faces=binding.mesh.faces} end
-  local count=L.draw(renderer,mesh,c,{wire=wire,surface=surface,texture=scene==2 and textured and texture or nil,color={.65,.8,1,1}})
-  if scene==2 and not flat then if bones then L.bones(renderer,pose,c) end;if volumes then L.volumes(renderer,lm.Tissue.volumes(tissue,ts,pose),c,boxes) end end
+  local options={wire=wire,surface=surface,texture=scene==2 and textured and texture or nil,color={.65,.8,1,1}}
+  local count;local gpu=perspective and depthRenderer and not (scene==2 and flat)
+  if gpu then
+    local pc=D.camera(c,w,h,scene==1 and 6 or 40,.1,200)
+    count=D.draw(depthRenderer,mesh,pc,options)
+    if wire then D.wire(depthRenderer,mesh,pc) end
+    if scene==2 and not flat then if bones then D.bones(depthRenderer,pose,pc) end;if volumes then D.volumes(depthRenderer,lm.Tissue.volumes(tissue,ts,pose),pc,boxes) end end
+  else
+    count=L.draw(renderer,mesh,c,options)
+    if scene==2 and not flat then if bones then L.bones(renderer,pose,c) end;if volumes then L.volumes(renderer,lm.Tissue.volumes(tissue,ts,pose),c,boxes) end end
+  end
   g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (flat and 'Flat pattern' or 'Animated arm'),20,45)
-  g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS',20,70)
+  g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS | '..(gpu and 'Perspective / depth' or 'Orthographic'),20,70)
   g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   Arrows / drag: camera   Wheel: zoom   R: reset',20,h-72)
   g.print('A/D Fold cube   F Flat arm   Space Pause   W Wire   S Surface',20,h-48)
-  g.print('B Bones   V Anatomy   C Collision boxes   T Texture',20,h-24)
+  g.print('B Bones   V Anatomy   C Collision boxes   T Texture   P Projection',20,h-24)
 end
 function love.keypressed(k)
   if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
@@ -57,7 +74,7 @@ function love.keypressed(k)
   elseif k=='w' then wire=not wire elseif k=='s' then surface=not surface
   elseif k=='b' then bones=not bones elseif k=='v' then volumes=not volumes
   elseif k=='c' then boxes=not boxes;if boxes then volumes=true end
-  elseif k=='t' then textured=not textured end
+  elseif k=='t' then textured=not textured elseif k=='p' then perspective=not perspective end
 end
 function love.mousemoved(_,_,dx,dy)
   if love.mouse.isDown(1) then yaw=yaw+dx*.01;pitch=math.max(-1.5,math.min(1.5,pitch+dy*.01)) end
