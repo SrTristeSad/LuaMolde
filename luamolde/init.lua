@@ -1,5 +1,5 @@
 return {
-  version="0.12.0-dev",
+  version="0.13.0-dev",
   Pattern=require("luamolde.pattern"),
   Mesh=require("luamolde.mesh"),
   Assembly=require("luamolde.assembly"),
@@ -13,5 +13,6 @@ return {
   Tissue=require("luamolde.tissue"),
   Animation=require("luamolde.animation"),
   Motion=require("luamolde.motion"),
-  IK=require("luamolde.ik")
+  IK=require("luamolde.ik"),
+  Collision=require("luamolde.collision")
 }
