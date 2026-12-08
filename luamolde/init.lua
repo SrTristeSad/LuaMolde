@@ -1,5 +1,5 @@
 return {
-  version="0.26.0-dev",
+  version="0.27.0-dev",
   Pattern=require("luamolde.pattern"),
   Mesh=require("luamolde.mesh"),
   Assembly=require("luamolde.assembly"),
@@ -23,5 +23,6 @@ return {
   Contractile=require("luamolde.contractile"),
   Proportions=require("luamolde.proportions"),
   Hand=require("luamolde.hand"),
-  Face=require("luamolde.face")
+  Face=require("luamolde.face"),
+  FacialOrgans=require("luamolde.facial_organs")
 }

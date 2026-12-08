@@ -38,7 +38,7 @@ function D.data(mesh,c,options)
     local length=math.sqrt(nx*nx+ny*ny+nz*nz)
     if length>1e-10 then
       local light=options.unlit and 1 or .35+.65*math.abs(nz)/length
-      for _,id in ipairs(f) do local p,v=positions[id],mesh.vertices[id];data[#data+1]={p[1],p[2],p[3],p[4],v.u or 0,v.v or 0,color[1]*light,color[2]*light,color[3]*light,1} end
+      for _,id in ipairs(f) do local p,v=positions[id],mesh.vertices[id];local tint=v.color or color;data[#data+1]={p[1],p[2],p[3],p[4],v.u or 0,v.v or 0,tint[1]*light,tint[2]*light,tint[3]*light,tint[4] or 1} end
     end
   end
   return data

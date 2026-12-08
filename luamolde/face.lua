@@ -39,6 +39,7 @@ local function sample(model,x,y)
   assert(best,'face feature outside head surface')
   return best
 end
+F.sample=sample
 function F.new(rig,mesh,part)
   local head=assert(rig.names.head);assert(rig.names.jaw,'jaw bone required')
   local length=rig.bones[head].length;local width=.39*length
@@ -141,16 +142,18 @@ function F.strokes(model,mesh)
   return out
 end
 -- Debug/preview strokes: hide from rear view. No per-pixel occlusion.
-function F.draw(model,pose,mesh,project,depth,g)
+function F.draw(model,pose,mesh,project,depth,g,skip)
   local b=pose.bones[model.head];local a=b.origin
   local front={a[1]-b.matrix[1][3],a[2]-b.matrix[2][3],a[3]-b.matrix[3][3]}
   if depth(front)-depth(a)<.25 then return end
   g.push('all');g.setLineWidth(2)
   for _,s in ipairs(F.strokes(model,mesh)) do
+    if not (skip and skip[s.name]) then
     if s.name=='mouth' then g.setColor(.38,.12,.19,1) else g.setColor(.10,.14,.20,1) end
     for i=2,#s.points do
       local p,q=project(s.points[i-1]),project(s.points[i])
       if p and q then g.line(p.x,p.y,q.x,q.y) end
+    end
     end
   end
   g.pop()

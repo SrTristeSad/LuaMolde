@@ -10,7 +10,8 @@ function L.draw(renderer,mesh,camera,options)
   local color=options.color or {.83,.87,.96,1}
   for _,f in ipairs(faces) do for _,id in ipairs(f.ids) do
     local p,v=points[id],mesh.vertices[id];local light=options.unlit and 1 or f.light
-    data[#data+1]={p.x,p.y,v.u or 0,v.v or 0,color[1]*light,color[2]*light,color[3]*light,color[4] or 1}
+    local tint=v.color or color
+    data[#data+1]={p.x,p.y,v.u or 0,v.v or 0,tint[1]*light,tint[2]*light,tint[3]*light,tint[4] or 1}
   end end
   g.push('all');g.setColor(1,1,1,1)
   if #data>0 and options.surface~=false then

@@ -29,9 +29,13 @@ local function tube(rig,name,length,profile,segments,openStart,openFinish,startO
   return m
 end
 function H.new(options)
-  options=options or {};local segments=options.segments or (options.detailedHands and 32 or options.detailedFace and 24 or 16)
+  options=options or {};if options.facialOrgans then
+    local config={};for k,v in pairs(options) do config[k]=v end;config.detailedFace=true;options=config
+  end
+  local segments=options.segments or (options.detailedHands and 32 or options.detailedFace and 24 or 16)
   assert(not options.detailedHands or segments==32,'detailed hands require 32 body segments')
   assert(type(segments)=='number' and segments%2==0 and segments>=8 and segments<=32,'humanoid segments must be even, 8..32')
+  assert(not options.facialOrgans or segments>=24,'facial organs require at least 24 segments')
   local proportions=lm.Proportions.new(options.proportions)
   local marks=lm.Proportions.landmarks(proportions)
   local scale=proportions.scale
@@ -63,6 +67,7 @@ function H.new(options)
   local function len(name) return rig.bones[rig.names[name]].length end
   add('pelvis',len('pelvis')+len('torso')-.4*scale*proportions.torso,{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'},false,true,0,.35*scale*proportions.torso)
   add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'},true,false,0,options.detailedFace and .2*scale*proportions.head or nil)
+  if options.facialOrgans then parts[2]=lm.FacialOrgans.mouth(parts[2],rig) end
   local muscleSpec={}
   local links={{a=1,b=2,rows=4}}
   local holes={}
@@ -120,6 +125,7 @@ function H.new(options)
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15*scale})
   local face=options.detailedFace and lm.Face.new(rig,mesh,2) or nil
   if face then lm.Face.weights(face,weights) end
+  local organs=options.facialOrgans and lm.FacialOrgans.new(face,mesh) or nil
   local binding=lm.Rig.bind(rig,mesh,weights)
   local skinModel=lm.Skin.new(mesh)
   local skinMobility=lm.Skin.mobility(binding,options.skinMobility or {head=.3,handL=.55,handR=.55,footL=.45,footR=.45,torso=.9,pelvis=.9})
@@ -131,6 +137,7 @@ function H.new(options)
     end
   end
   local anatomy=lm.Anatomy.new(binding,roles,options.anatomy)
+  if organs then for id in pairs(organs.interior) do anatomy.byPoint[id]=nil end end
   local contractile=lm.Contractile.new(anatomy,lm.Contractile.humanoid(anatomy))
   -- Avoid double bulging the same limb in the detailed-volume path.
   local muscle=lm.Muscle.new(binding,#contractile.items>0 and {} or muscleSpec)
@@ -138,7 +145,7 @@ function H.new(options)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,face=face,fs=face and lm.Face.state(face) or nil,hands=hands,grip={L=0,R=0},gripTarget={L=0,R=0},proportions=proportions,landmarks=marks,height=marks.crown[2],skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
+  return {rig=rig,mesh=mesh,binding=binding,face=face,fs=face and lm.Face.state(face) or nil,organs=organs,os=organs and lm.FacialOrgans.state(organs) or nil,hands=hands,grip={L=0,R=0},gripTarget={L=0,R=0},proportions=proportions,landmarks=marks,height=marks.crown[2],skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
@@ -157,6 +164,13 @@ function H.expression(h,name)
 end
 function H.faceControls(h,controls)
   assert(h.face,'detailed face required');lm.Face.set(h.fs,controls)
+end
+function H.look(h,x,y)
+  assert(h.organs,'facial organs required');lm.FacialOrgans.look(h.os,x,y)
+end
+function H.visualMesh(h)
+  if not h.organs then return h.skin end
+  return lm.FacialOrgans.visual(h.organs,h.os,h.fs,h.pose,h.skin)
 end
 function H.update(h,dt,dx,dz,run)
   assert(finite(dt) and dt>=0 and dt<=.25 and finite(dx) and finite(dz),'invalid mannequin step')
@@ -192,6 +206,10 @@ function H.update(h,dt,dx,dz,run)
   lm.Tissue.update(h.tissue,h.ts,h.pose,dt,{muscleScale=scales})
   h.skin,h.report=lm.Tissue.deform(h.tissue,h.ts,h.pose,skin)
   if h.face then h.skin=lm.Face.deform(h.face,h.fs,h.pose,h.skin) end
+  if h.organs then
+    lm.FacialOrgans.update(h.os,dt)
+    h.skin=lm.FacialOrgans.deform(h.organs,h.fs,h.pose,h.skin)
+  end
   return h.skin,h.pose,h.report
 end
 function H.volumes(h) return lm.Tissue.volumes(h.tissue,h.ts,h.pose) end

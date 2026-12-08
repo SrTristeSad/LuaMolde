@@ -7,12 +7,13 @@ local humanoid
 local presetIndex=1
 local detailedHands=false
 local detailedFace=false
+local facialOrgans=false
 local faceZoom=false
 local expressionIndex=1
 local expressions={'neutral','smile','sad','angry','surprised','A','O','M'}
 local function buildBody(options)
   local config={};for k,v in pairs(options) do config[k]=v end
-  config.detailedHands=detailedHands;config.detailedFace=detailedFace
+  config.detailedHands=detailedHands;config.detailedFace=detailedFace;config.facialOrgans=facialOrgans
   return H.new(config)
 end
 local presets={{name='Standard',options={}},{name='Tall',options={proportions={scale=1.1,legs=1.15,arms=1.1,shoulders=.9,head=.9}}},{name='Broad',options={proportions={shoulders=1.15,hips=1.1,depth=1.15,limbWidth=1.15},anatomy={features={fat=1.15,chest=1.1}}}}}
@@ -56,6 +57,10 @@ function love.update(dt)
   elseif scene==3 then
     if not paused then
       local k=love.keyboard.isDown
+      if humanoid.organs and faceZoom then
+        local mx,my=love.mouse.getPosition();local w,h=love.graphics.getDimensions()
+        H.look(humanoid,math.max(-1,math.min(1,1-2*mx/w)),math.max(-1,math.min(1,1-2*my/h)))
+      end
       H.update(humanoid,dt,(k('l') and 1 or 0)-(k('j') and 1 or 0),(k('k') and 1 or 0)-(k('i') and 1 or 0),k('lshift') or k('rshift'))
     end
   elseif not flat and not paused then
@@ -72,9 +77,9 @@ function love.draw()
   end
   local mesh=skin
   if scene==1 then mesh=lm.Origami.pose(cube.model,nil,fold)
-  elseif scene==3 then mesh=humanoid.skin
+  elseif scene==3 then mesh=H.visualMesh(humanoid)
   elseif flat then mesh={vertices=lm.Mesh.position(binding.mesh,0),faces=binding.mesh.faces} end
-  local options={wire=wire,surface=surface,texture=scene~=1 and textured and texture or nil,color={.65,.8,1,1}}
+  local options={wire=wire,surface=surface,texture=scene~=1 and textured and not (scene==3 and humanoid.organs) and texture or nil,color={.65,.8,1,1}}
   local count;local pc;local gpu=perspective and depthRenderer and not (scene==2 and flat)
   local displayPose,displayVolumes
   if scene==3 then displayPose=humanoid.pose;if volumes then displayVolumes=H.volumes(humanoid) end
@@ -94,14 +99,14 @@ function love.draw()
   end
   if scene==3 and humanoid.face and surface then
     local function project(p) if pc then return D.project(pc,p) end;return V.project(c,p) end
-    lm.Face.draw(humanoid.face,humanoid.pose,humanoid.skin,project,function(p) return V.project(c,p).depth end,g)
+    lm.Face.draw(humanoid.face,humanoid.pose,humanoid.skin,project,function(p) return V.project(c,p).depth end,g,humanoid.organs and {eye=true,pupil=true,mouth=true} or nil)
   end
   g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (scene==3 and ('Humanoid | '..presets[presetIndex].name..' | '..humanoid.mode) or (flat and 'Flat pattern' or 'Animated arm')),20,45)
   g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS | '..(gpu and 'Perspective / depth' or 'Orthographic'),20,70)
   g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   Arrows / drag: camera   Wheel: zoom',20,h-72)
   if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   N Body preset',20,h-96) end
   if scene==3 then g.print('M Detailed hands | U Left grip | O Right grip',20,h-120) end
-  if scene==3 then g.print('Y Face mode | Z Face zoom | E Expression | Q Blink',20,h-144) end
+  if scene==3 then g.print('Y Face | Z Zoom | E Expression | Q Blink | X Eyes / mouth',20,h-144) end
   g.print('A/D Fold cube   F Flat arm   Space Pause   W Wire   S Surface',20,h-48)
   g.print('B Bones   V Anatomy   C Collision boxes   T Texture   P Projection',20,h-24)
 end
@@ -109,7 +114,12 @@ function love.keypressed(k)
   if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
   elseif k=='2' then scene=2;yaw,pitch,zoom=.4,.15,1
   elseif k=='3' then scene=3;yaw,pitch,zoom=.4,.15,1
+  elseif k=='x' and scene==3 then
+    facialOrgans=not facialOrgans;if facialOrgans then detailedFace=true end
+    humanoid=buildBody(presets[presetIndex].options);expressionIndex=1
+    faceZoom=facialOrgans;if faceZoom then yaw,pitch,zoom=math.pi,0,1 end
   elseif k=='y' and scene==3 then
+    facialOrgans=false
     detailedFace=not detailedFace;humanoid=buildBody(presets[presetIndex].options);expressionIndex=1
     faceZoom=detailedFace;if detailedFace then yaw,pitch,zoom=math.pi,0,1 end
   elseif k=='z' and scene==3 then
