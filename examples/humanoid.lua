@@ -29,7 +29,8 @@ local function tube(rig,name,length,profile,segments,openStart,openFinish,startO
   return m
 end
 function H.new(options)
-  options=options or {};local segments=options.segments or 16
+  options=options or {};local segments=options.segments or (options.detailedHands and 32 or 16)
+  assert(not options.detailedHands or segments==32,'detailed hands require 32 body segments')
   assert(type(segments)=='number' and segments%2==0 and segments>=8 and segments<=32,'humanoid segments must be even, 8..32')
   local proportions=lm.Proportions.new(options.proportions)
   local marks=lm.Proportions.landmarks(proportions)
@@ -51,10 +52,11 @@ function H.new(options)
     map['hip'..side]={bone='hip'..side,sign=-1}
     map['knee'..side]='knee'..side;map['ankle'..side]='foot'..side
   end
+  local hands=options.detailedHands and lm.Hand.append(marks,spec,proportions) or nil
   local rig,roles=lm.AutoRig.generate(marks,spec)
   local parts,groups={},{}
-  local function add(name,length,profile,allowed,openStart,openFinish,startOffset,step)
-    parts[#parts+1]=tube(rig,name,length,lm.Proportions.profile(proportions,name,profile),segments,openStart,openFinish,startOffset,step or .65*scale);groups[#parts]=allowed
+  local function add(name,length,profile,allowed,openStart,openFinish,startOffset,step,partSegments)
+    parts[#parts+1]=tube(rig,name,length,lm.Proportions.profile(proportions,name,profile),partSegments or segments,openStart,openFinish,startOffset,step or .65*scale);groups[#parts]=allowed
     return #parts
   end
   local function len(name) return rig.bones[rig.names[name]].length end
@@ -77,7 +79,21 @@ function H.new(options)
     local hip,knee,foot='hip'..side,'knee'..side,'foot'..side
     local armPart=add(arm,len(arm)+len(elbow)-.35*scale*proportions.arms,{{0,1.25,1.2},{.24,1.3,1.2},{.55,.85,.85},{.73,.95,.9},{1,.55,.6}},{arm,elbow},true,true)
     links[#links+1]={a=1,ap='shoulder'..side,b=armPart,rows=4}
-    local handPart=add(hand,len(hand)-.15*scale*proportions.arms,{{0,.55,.6},{.45,.68,.55},{1,.28,.28}},{hand},true,false,.15*scale*proportions.arms)
+    local handPart
+    if hands then
+      local data=hands[side]
+      handPart=#parts+1;parts[handPart]=lm.Hand.palm(rig,data);groups[handPart]={hand}
+      for _,digit in ipairs(data.digits) do
+        local length=0
+        for _,name in ipairs(digit.bones) do length=length+len(name) end
+        local r=digit.radius
+        -- Radius is expressed in base mold units; add applies global and limb scales.
+        local part=add(digit.bones[1],length,{{0,r,r},{.35,r*.94,r*.94},{.72,r*.78,r*.78},{1,r*.52,r*.52}},digit.bones,true,false,0,.15*scale*proportions.arms,6)
+        links[#links+1]={a=handPart,ap=digit.name,b=part,rows=2}
+      end
+    else
+      handPart=add(hand,len(hand)-.15*scale*proportions.arms,{{0,.55,.6},{.45,.68,.55},{1,.28,.28}},{hand},true,false,.15*scale*proportions.arms)
+    end
     links[#links+1]={a=armPart,b=handPart,rows=3}
     local legPart=add(hip,len(hip)+len(knee)-1.25*scale*proportions.legs,{{0,1.25,1.2},{.22,1.55,1.4},{.57,.95,.9},{.77,1.1,1},{1,.65,.65}},{hip,knee},true,true,.9*scale*proportions.legs)
     links[#links+1]={a=1,ap='hip'..side,b=legPart,rows=4}
@@ -119,7 +135,7 @@ function H.new(options)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,proportions=proportions,landmarks=marks,height=marks.crown[2],skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
+  return {rig=rig,mesh=mesh,binding=binding,hands=hands,grip={L=0,R=0},gripTarget={L=0,R=0},proportions=proportions,landmarks=marks,height=marks.crown[2],skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
@@ -127,6 +143,11 @@ end
 function H.action(h,kind)
   assert(kind=='jump' or kind=='squat','unknown mannequin action')
   if not h.action then h.action=kind;play(h,kind) end
+end
+function H.grasp(h,side,value)
+  assert(h.hands,'detailed hands required')
+  assert((side=='L' or side=='R') and finite(value) and value>=0 and value<=1,'invalid grip')
+  h.gripTarget[side]=value
 end
 function H.update(h,dt,dx,dz,run)
   assert(finite(dt) and dt>=0 and dt<=.25 and finite(dx) and finite(dz),'invalid mannequin step')
@@ -142,6 +163,12 @@ function H.update(h,dt,dx,dz,run)
     h.heading=(h.heading+turn*math.min(1,dt*12)+180)%360-180
   end
   local _,s=lm.Animation.update(h.player,dt)
+  if h.hands then
+    for _,side in ipairs({'L','R'}) do
+      h.grip[side]=h.gripTarget[side]+(h.grip[side]-h.gripTarget[side])*math.exp(-14*dt)
+      lm.Hand.grip(h.hands[side],h.grip[side],s.angles)
+    end
+  end
   s.angles.pelvis[2]=h.heading
   for j=1,3 do s.translation[j]=s.translation[j]+h.position[j] end
   h.pose=lm.Rig.pose(h.rig,s.angles,s.translation)

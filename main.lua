@@ -5,6 +5,12 @@ local cube=require('examples.cube')
 local H=require('examples.humanoid')
 local humanoid
 local presetIndex=1
+local detailedHands=false
+local function buildBody(options)
+  local config={};for k,v in pairs(options) do config[k]=v end
+  config.detailedHands=detailedHands
+  return H.new(config)
+end
 local presets={{name='Standard',options={}},{name='Tall',options={proportions={scale=1.1,legs=1.15,arms=1.1,shoulders=.9,head=.9}}},{name='Broad',options={proportions={shoulders=1.15,hips=1.1,depth=1.15,limbWidth=1.15},anatomy={features={fat=1.15,chest=1.1}}}}}
 local D=require('luamolde.depthview')
 local depthRenderer,depthError
@@ -31,7 +37,7 @@ function love.load()
   tissue=lm.Tissue.new(anatomy);pose=lm.Rig.pose(binding.rig);ts=lm.Tissue.state(tissue,pose);ms=lm.Muscle.state(muscle)
   player=lm.Animation.player(lm.Animation.clip(binding.rig,{{time=0,easing='smooth'},{time=1.2,angles={lower={0,0,125}},easing='smooth'},{time=2.4}},{loop=true}))
   skin=lm.Rig.deform(binding,pose)
-  humanoid=H.new(presets[presetIndex].options)
+  humanoid=buildBody(presets[presetIndex].options)
 end
 function love.update(dt)
   dt=math.min(dt,.05)
@@ -81,6 +87,7 @@ function love.draw()
   g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS | '..(gpu and 'Perspective / depth' or 'Orthographic'),20,70)
   g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   Arrows / drag: camera   Wheel: zoom',20,h-72)
   if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   N Body preset',20,h-96) end
+  if scene==3 then g.print('M Detailed hands | U Left grip | O Right grip',20,h-120) end
   g.print('A/D Fold cube   F Flat arm   Space Pause   W Wire   S Surface',20,h-48)
   g.print('B Bones   V Anatomy   C Collision boxes   T Texture   P Projection',20,h-24)
 end
@@ -88,9 +95,13 @@ function love.keypressed(k)
   if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
   elseif k=='2' then scene=2;yaw,pitch,zoom=.4,.15,1
   elseif k=='3' then scene=3;yaw,pitch,zoom=.4,.15,1
+  elseif k=='m' and scene==3 then
+    detailedHands=not detailedHands;humanoid=buildBody(presets[presetIndex].options)
+  elseif (k=='u' or k=='o') and scene==3 and humanoid.hands then
+    local side=k=='u' and 'L' or 'R';H.grasp(humanoid,side,1-humanoid.gripTarget[side])
   elseif k=='n' and scene==3 then
     local nextIndex=presetIndex%#presets+1
-    local replacement=H.new(presets[nextIndex].options)
+    local replacement=buildBody(presets[nextIndex].options)
     humanoid=replacement;presetIndex=nextIndex
   elseif k=='g' and scene==3 and not paused then H.action(humanoid,'jump')
   elseif k=='h' and scene==3 and not paused then H.action(humanoid,'squat')
