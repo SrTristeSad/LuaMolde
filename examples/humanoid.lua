@@ -1,4 +1,4 @@
--- Test mannequin with welded neck and shoulder branches.
+-- Test mannequin with a single connected closed surface.
 local lm=require('luamolde')
 local H={}
 local function atan2(y,x)
@@ -14,12 +14,14 @@ local function cap(m,ring,start)
   m.vertices[id]={x=x/n,y=y/n,z=z/n,u=.5,v=start and 0 or 1,physical=m.physicalCount}
   for j=1,n do m.faces[#m.faces+1]=start and {id,ring[j],ring[j+1]} or {id,ring[j+1],ring[j]} end
 end
-local function tube(rig,name,length,profile,segments,openStart,openFinish)
+local function tube(rig,name,length,profile,segments,openStart,openFinish,startOffset,step)
+  startOffset=startOffset or 0
   local sections={}
   for i,p in ipairs(profile) do sections[i]={y=p[1]*length,rx=p[2],rz=p[3]} end
-  local m=lm.Mesh.build(lm.Pattern.new{segments=segments,step=.65,sections=sections})
+  local m=lm.Mesh.build(lm.Pattern.new{segments=segments,step=step or .65,sections=sections})
   local b=rig.rest.bones[rig.names[name]];local mat=b.matrix
   m=lm.Surface.sweep(m,function(y)
+    y=y+startOffset
     return {b.origin[1]+mat[1][2]*y,b.origin[2]+mat[2][2]*y,b.origin[3]+mat[3][2]*y},{mat[1][2],mat[2][2],mat[3][2]}
   end,{mat[1][1],mat[2][1],mat[3][1]})
   if not openStart then cap(m,m.rings[1],true);m.ports.start=nil end
@@ -54,11 +56,12 @@ function H.new(options)
   end
   local rig,roles=lm.AutoRig.generate(marks,spec)
   local parts,groups={},{}
-  local function add(name,length,profile,allowed,openStart,openFinish)
-    parts[#parts+1]=tube(rig,name,length,profile,segments,openStart,openFinish);groups[#parts]=allowed
+  local function add(name,length,profile,allowed,openStart,openFinish,startOffset,step)
+    parts[#parts+1]=tube(rig,name,length,profile,segments,openStart,openFinish,startOffset,step);groups[#parts]=allowed
+    return #parts
   end
   local function len(name) return rig.bones[rig.names[name]].length end
-  add('pelvis',len('pelvis')+len('torso')-.4,{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'},false,true)
+  add('pelvis',len('pelvis')+len('torso')-.4,{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'},false,true,0,.35)
   add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'},true,false)
   local muscleSpec={}
   local links={{a=1,b=2,rows=4}}
@@ -69,27 +72,37 @@ function H.new(options)
     local center=(side=='R' and segments/4 or segments*3/4)+1
     local col=math.floor(center-width/2)
     holes[#holes+1]={name='shoulder'..side,row1=top-height,row2=top,col1=col,col2=col+width}
+    holes[#holes+1]={name='hip'..side,row1=2,row2=2+height,col1=col,col2=col+width}
   end
   parts[1]=lm.Branch.cut(parts[1],holes)
   for _,side in ipairs({'L','R'}) do
     local arm,elbow,hand='arm'..side,'elbow'..side,'hand'..side
     local hip,knee,foot='hip'..side,'knee'..side,'foot'..side
-    add(arm,len(arm)+len(elbow),{{0,1.25,1.2},{.24,1.3,1.2},{.55,.85,.85},{.73,.95,.9},{1,.55,.6}},{arm,elbow},true,false)
-    links[#links+1]={a=1,ap='shoulder'..side,b=#parts,rows=4}
-    add(hand,len(hand),{{0,.55,.6},{.45,.68,.55},{1,.28,.28}},{hand})
-    add(hip,len(hip)+len(knee),{{0,1.65,1.5},{.22,1.55,1.4},{.57,.95,.9},{.77,1.1,1},{1,.65,.65}},{hip,knee})
-    add(foot,len(foot),{{0,.65,.65},{.5,.85,.55},{1,.55,.38}},{foot})
+    local armPart=add(arm,len(arm)+len(elbow)-.35,{{0,1.25,1.2},{.24,1.3,1.2},{.55,.85,.85},{.73,.95,.9},{1,.55,.6}},{arm,elbow},true,true)
+    links[#links+1]={a=1,ap='shoulder'..side,b=armPart,rows=4}
+    local handPart=add(hand,len(hand)-.15,{{0,.55,.6},{.45,.68,.55},{1,.28,.28}},{hand},true,false,.15)
+    links[#links+1]={a=armPart,b=handPart,rows=3}
+    local legPart=add(hip,len(hip)+len(knee)-1.25,{{0,1.25,1.2},{.22,1.55,1.4},{.57,.95,.9},{.77,1.1,1},{1,.65,.65}},{hip,knee},true,true,.9)
+    links[#links+1]={a=1,ap='hip'..side,b=legPart,rows=4}
+    local footPart=add(foot,len(foot)-.18,{{0,.65,.65},{.5,.85,.55},{1,.55,.38}},{foot},true,false,.18)
+    links[#links+1]={a=legPart,b=footPart,rows=3}
     for _,pair in ipairs({{arm,elbow},{hip,knee}}) do
       muscleSpec[#muscleSpec+1]={name=pair[1]..'.flexor',bone=pair[1],from={bone=pair[1],point={0,len(pair[1])*.4,0}},to={bone=pair[2],point={0,len(pair[2])*.65,0}},gain=.65}
     end
   end
   local mesh,junctions=lm.Junction.assemble(parts,links)
   for _,link in ipairs(junctions) do
-    local target={'torso'}
-    for _,name in ipairs(groups[link.b]) do target[#target+1]=name end
+    local target,seen={},{}
+    for _,id in ipairs({link.a,link.b}) do
+      for _,name in ipairs(groups[id]) do
+        if not seen[name] then target[#target+1]=name;seen[name]=true end
+      end
+    end
     groups[link.part]=target
   end
   assert(mesh.report.closed,'mannequin has open component edges')
+  local topology=lm.Topology.inspect(mesh)
+  assert(topology.components==1 and topology.closed and topology.manifold and topology.euler==2,'expected one closed genus-zero surface')
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15})
   local binding=lm.Rig.bind(rig,mesh,weights)
   local anatomy=lm.Anatomy.new(binding,roles)
@@ -98,7 +111,7 @@ function H.new(options)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,anatomy=anatomy,muscle=muscle,tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions}
+  return {rig=rig,mesh=mesh,binding=binding,anatomy=anatomy,muscle=muscle,tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end

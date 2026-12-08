@@ -1,5 +1,5 @@
 return {
-  version="0.18.0-dev",
+  version="0.19.0-dev",
   Pattern=require("luamolde.pattern"),
   Mesh=require("luamolde.mesh"),
   Assembly=require("luamolde.assembly"),
@@ -17,5 +17,6 @@ return {
   Collision=require("luamolde.collision"),
   View=require("luamolde.view"),
   Junction=require("luamolde.junction"),
-  Branch=require("luamolde.branch")
+  Branch=require("luamolde.branch"),
+  Topology=require("luamolde.topology")
 }

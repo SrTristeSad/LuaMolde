@@ -3,6 +3,7 @@ local function near(a,b,e) assert(math.abs(a-b)<(e or 1e-7),('expected %g got %g
 local h=H.new({segments=12})
 assert(#h.parts==10 and #h.rig.bones==15 and h.mesh.report.closed)
 assert(h.mesh.report.boundaryEdges==0 and #h.anatomy.volumes>0)
+assert(h.topology.components==1 and h.topology.euler==2 and h.topology.manifold and h.topology.closed)
 local function verify()
   local points={}
   for i,v in ipairs(h.skin.vertices) do

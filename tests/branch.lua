@@ -20,7 +20,7 @@ assert(not pcall(lm.Branch.cut,m,{holes[1],{name='overlap',row1=6,row2=8,col1=4,
 local H=require('examples.humanoid')
 for _,n in ipairs({12,16}) do
   local h=H.new({segments=n})
-  assert(#h.junctions==3 and h.mesh.report.closed)
+  assert(#h.junctions==9 and h.mesh.report.closed)
   local shared={}
   for i,v in ipairs(h.mesh.vertices) do
     local p=shared[v.physical] or {};p[v.part]=true;shared[v.physical]=p
