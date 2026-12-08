@@ -4,6 +4,8 @@ local V,L=require('luamolde.view'),require('luamolde.loveview')
 local cube=require('examples.cube')
 local H=require('examples.humanoid')
 local humanoid
+local presetIndex=1
+local presets={{name='Standard',options={}},{name='Tall',options={proportions={scale=1.1,legs=1.15,arms=1.1,shoulders=.9,head=.9}}},{name='Broad',options={proportions={shoulders=1.15,hips=1.1,depth=1.15,limbWidth=1.15},anatomy={features={fat=1.15,chest=1.1}}}}}
 local D=require('luamolde.depthview')
 local depthRenderer,depthError
 local perspective=true
@@ -29,7 +31,7 @@ function love.load()
   tissue=lm.Tissue.new(anatomy);pose=lm.Rig.pose(binding.rig);ts=lm.Tissue.state(tissue,pose);ms=lm.Muscle.state(muscle)
   player=lm.Animation.player(lm.Animation.clip(binding.rig,{{time=0,easing='smooth'},{time=1.2,angles={lower={0,0,125}},easing='smooth'},{time=2.4}},{loop=true}))
   skin=lm.Rig.deform(binding,pose)
-  humanoid=H.new()
+  humanoid=H.new(presets[presetIndex].options)
 end
 function love.update(dt)
   dt=math.min(dt,.05)
@@ -52,7 +54,7 @@ function love.update(dt)
 end
 function love.draw()
   local g=love.graphics;local w,h=g.getDimensions();g.clear(.075,.095,.13,1,true,true)
-  local c=V.camera{yaw=yaw,pitch=pitch,x=w/2,y=h/2+12,scale=math.min(w,h)*(scene==1 and .19 or scene==3 and .027 or .038)*zoom,center=scene==1 and {.5,.5,0} or scene==3 and {humanoid.position[1],13,humanoid.position[3]} or {0,9,0}}
+  local c=V.camera{yaw=yaw,pitch=pitch,x=w/2,y=h/2+12,scale=math.min(w,h)*(scene==1 and .19 or scene==3 and (.027*26/humanoid.height) or .038)*zoom,center=scene==1 and {.5,.5,0} or scene==3 and {humanoid.position[1],humanoid.height/2,humanoid.position[3]} or {0,9,0}}
   local mesh=skin
   if scene==1 then mesh=lm.Origami.pose(cube.model,nil,fold)
   elseif scene==3 then mesh=humanoid.skin
@@ -63,7 +65,7 @@ function love.draw()
   if scene==3 then displayPose=humanoid.pose;if volumes then displayVolumes=H.volumes(humanoid) end
   elseif scene==2 and not flat then displayPose=pose;if volumes then displayVolumes=lm.Tissue.volumes(tissue,ts,pose) end end
   if gpu then
-    local pc=D.camera(c,w,h,scene==1 and 6 or scene==3 and 55 or 40,.1,200)
+    local pc=D.camera(c,w,h,scene==1 and 6 or scene==3 and (55*humanoid.height/26) or 40,.1,200)
     if scene==3 then H.grid(humanoid,function(p) return D.project(pc,p) end,g) end
     count=D.draw(depthRenderer,mesh,pc,options)
     if wire then D.wire(depthRenderer,mesh,pc) end
@@ -75,10 +77,10 @@ function love.draw()
     if bones and displayPose then L.bones(renderer,displayPose,c) end
     if displayVolumes then L.volumes(renderer,displayVolumes,c,boxes) end
   end
-  g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (scene==3 and ('Humanoid | '..humanoid.mode) or (flat and 'Flat pattern' or 'Animated arm')),20,45)
+  g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (scene==3 and ('Humanoid | '..presets[presetIndex].name..' | '..humanoid.mode) or (flat and 'Flat pattern' or 'Animated arm')),20,45)
   g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS | '..(gpu and 'Perspective / depth' or 'Orthographic'),20,70)
   g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   Arrows / drag: camera   Wheel: zoom',20,h-72)
-  if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   Space Pause',20,h-96) end
+  if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   N Body preset',20,h-96) end
   g.print('A/D Fold cube   F Flat arm   Space Pause   W Wire   S Surface',20,h-48)
   g.print('B Bones   V Anatomy   C Collision boxes   T Texture   P Projection',20,h-24)
 end
@@ -86,6 +88,10 @@ function love.keypressed(k)
   if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
   elseif k=='2' then scene=2;yaw,pitch,zoom=.4,.15,1
   elseif k=='3' then scene=3;yaw,pitch,zoom=.4,.15,1
+  elseif k=='n' and scene==3 then
+    local nextIndex=presetIndex%#presets+1
+    local replacement=H.new(presets[nextIndex].options)
+    humanoid=replacement;presetIndex=nextIndex
   elseif k=='g' and scene==3 and not paused then H.action(humanoid,'jump')
   elseif k=='h' and scene==3 and not paused then H.action(humanoid,'squat')
   elseif k=='r' then yaw,pitch,zoom=.4,.15,1

@@ -31,15 +31,12 @@ end
 function H.new(options)
   options=options or {};local segments=options.segments or 16
   assert(type(segments)=='number' and segments%2==0 and segments>=8 and segments<=32,'humanoid segments must be even, 8..32')
-  local marks={pelvis={0,10,0},waist={0,12,0},neck={0,20.5,0},crown={0,26,0}}
+  local proportions=lm.Proportions.new(options.proportions)
+  local marks=lm.Proportions.landmarks(proportions)
+  local scale=proportions.scale
   local spec={{name='pelvis',from='pelvis',to='waist'},{name='torso',parent='pelvis',from='waist',to='neck',role='torso'},{name='head',parent='torso',from='neck',to='crown',role='head'}}
   local map={spine='torso',head='head'}
   for _,side in ipairs({'L','R'}) do
-    local s=side=='L' and -1 or 1
-    marks['shoulder'..side]={3.1*s,19.7,0};marks['elbow'..side]={4.6*s,14.7,0}
-    marks['wrist'..side]={5.8*s,10.7,0};marks['finger'..side]={6.25*s,9.2,0}
-    marks['hip'..side]={1.8*s,11,0};marks['knee'..side]={1.8*s,5.5,0}
-    marks['ankle'..side]={1.8*s,1.3,0};marks['toe'..side]={1.8*s,.9,-2}
     local function bone(n,parent,a,b,role,lo,hi)
       spec[#spec+1]={name=n..side,parent=parent,from=a..side,to=b..side,role=role,min=lo,max=hi}
     end
@@ -57,11 +54,11 @@ function H.new(options)
   local rig,roles=lm.AutoRig.generate(marks,spec)
   local parts,groups={},{}
   local function add(name,length,profile,allowed,openStart,openFinish,startOffset,step)
-    parts[#parts+1]=tube(rig,name,length,profile,segments,openStart,openFinish,startOffset,step);groups[#parts]=allowed
+    parts[#parts+1]=tube(rig,name,length,lm.Proportions.profile(proportions,name,profile),segments,openStart,openFinish,startOffset,step or .65*scale);groups[#parts]=allowed
     return #parts
   end
   local function len(name) return rig.bones[rig.names[name]].length end
-  add('pelvis',len('pelvis')+len('torso')-.4,{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'},false,true,0,.35)
+  add('pelvis',len('pelvis')+len('torso')-.4*scale*proportions.torso,{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'},false,true,0,.35*scale*proportions.torso)
   add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'},true,false)
   local muscleSpec={}
   local links={{a=1,b=2,rows=4}}
@@ -78,13 +75,13 @@ function H.new(options)
   for _,side in ipairs({'L','R'}) do
     local arm,elbow,hand='arm'..side,'elbow'..side,'hand'..side
     local hip,knee,foot='hip'..side,'knee'..side,'foot'..side
-    local armPart=add(arm,len(arm)+len(elbow)-.35,{{0,1.25,1.2},{.24,1.3,1.2},{.55,.85,.85},{.73,.95,.9},{1,.55,.6}},{arm,elbow},true,true)
+    local armPart=add(arm,len(arm)+len(elbow)-.35*scale*proportions.arms,{{0,1.25,1.2},{.24,1.3,1.2},{.55,.85,.85},{.73,.95,.9},{1,.55,.6}},{arm,elbow},true,true)
     links[#links+1]={a=1,ap='shoulder'..side,b=armPart,rows=4}
-    local handPart=add(hand,len(hand)-.15,{{0,.55,.6},{.45,.68,.55},{1,.28,.28}},{hand},true,false,.15)
+    local handPart=add(hand,len(hand)-.15*scale*proportions.arms,{{0,.55,.6},{.45,.68,.55},{1,.28,.28}},{hand},true,false,.15*scale*proportions.arms)
     links[#links+1]={a=armPart,b=handPart,rows=3}
-    local legPart=add(hip,len(hip)+len(knee)-1.25,{{0,1.25,1.2},{.22,1.55,1.4},{.57,.95,.9},{.77,1.1,1},{1,.65,.65}},{hip,knee},true,true,.9)
+    local legPart=add(hip,len(hip)+len(knee)-1.25*scale*proportions.legs,{{0,1.25,1.2},{.22,1.55,1.4},{.57,.95,.9},{.77,1.1,1},{1,.65,.65}},{hip,knee},true,true,.9*scale*proportions.legs)
     links[#links+1]={a=1,ap='hip'..side,b=legPart,rows=4}
-    local footPart=add(foot,len(foot)-.18,{{0,.65,.65},{.5,.85,.55},{1,.55,.38}},{foot},true,false,.18)
+    local footPart=add(foot,len(foot)-.18*scale*proportions.legs,{{0,.65,.65},{.5,.85,.55},{1,.55,.38}},{foot},true,false,.18*scale*proportions.legs)
     links[#links+1]={a=legPart,b=footPart,rows=3}
     for _,pair in ipairs({{arm,elbow},{hip,knee}}) do
       muscleSpec[#muscleSpec+1]={name=pair[1]..'.flexor',bone=pair[1],from={bone=pair[1],point={0,len(pair[1])*.4,0}},to={bone=pair[2],point={0,len(pair[2])*.65,0}},gain=.65}
@@ -103,7 +100,7 @@ function H.new(options)
   assert(mesh.report.closed,'mannequin has open component edges')
   local topology=lm.Topology.inspect(mesh)
   assert(topology.components==1 and topology.closed and topology.manifold and topology.euler==2,'expected one closed genus-zero surface')
-  local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15})
+  local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15*scale})
   local binding=lm.Rig.bind(rig,mesh,weights)
   local skinModel=lm.Skin.new(mesh)
   local skinMobility=lm.Skin.mobility(binding,options.skinMobility or {head=.3,handL=.55,handR=.55,footL=.45,footR=.45,torso=.9,pelvis=.9})
@@ -122,7 +119,7 @@ function H.new(options)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
+  return {rig=rig,mesh=mesh,binding=binding,proportions=proportions,landmarks=marks,height=marks.crown[2],skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
@@ -138,7 +135,7 @@ function H.update(h,dt,dx,dz,run)
   if h.action and h.player.time>=h.clips[h.action].duration then h.action=nil end
   if not h.action then play(h,n>0 and (run and 'run' or 'walk') or 'idle') end
   if n>0 and h.action~='squat' then
-    local speed=run and 7 or 3.5
+    local speed=(run and 7 or 3.5)*h.proportions.scale*h.proportions.legs
     h.position[1]=h.position[1]+dx*speed*dt;h.position[3]=h.position[3]+dz*speed*dt
     local target=math.deg(atan2(-dx,-dz))
     local turn=(target-h.heading+180)%360-180

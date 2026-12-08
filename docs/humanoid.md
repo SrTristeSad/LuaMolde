@@ -23,3 +23,5 @@ A partir de 0.21, o manequim usa 55 volumes anatômicos detalhados. Configure os
 A partir de 0.22, Contractile calcula o alongamento e a contração de 18 volumes musculares pelas inserções ósseas. O modo detalhado substitui os quatro abaulamentos antigos por essa deformação volumétrica; detailedAnatomy=false conserva o comportamento anterior. Consulte [Contractile](contractile.md).
 
 A partir de 0.23, o material fat tem inércia e compressão próprias e a correção da pele aceita mobilidade regional. Veja [materiais corporais](materials.md).
+
+A partir de 0.24, H.new aceita proportions para dimensões estruturais e N alterna três corpos de teste no Geometry Lab. Consulte [medidas estruturais](proportions.md).
