@@ -106,7 +106,14 @@ function H.new(options)
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15})
   local binding=lm.Rig.bind(rig,mesh,weights)
   local skinModel=lm.Skin.new(mesh)
-  local anatomy=lm.Anatomy.new(binding,roles)
+  if options.detailedAnatomy~=false then
+    roles.pelvis='pelvisDetailed';roles.torso='torsoDetailed';roles.head='headDetailed'
+    for _,side in ipairs({'L','R'}) do
+      roles['arm'..side]='upperArm';roles['elbow'..side]='forearm'
+      roles['hip'..side]='thigh';roles['knee'..side]='calf'
+    end
+  end
+  local anatomy=lm.Anatomy.new(binding,roles,options.anatomy)
   local muscle=lm.Muscle.new(binding,muscleSpec)
   local tissue=lm.Tissue.new(anatomy)
   local clips={}

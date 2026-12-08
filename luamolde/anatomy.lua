@@ -12,6 +12,8 @@ local profiles={
   head={{'skull','rigid',{0,.12,.08},{.8,.78,.73}}, {'nose','cartilage',{0,-.08,-.68},{.16,.22,.22}}, {'cheekL','soft',{-.45,-.28,-.42},{.3,.28,.32}}, {'cheekR','soft',{.45,-.28,-.42},{.3,.28,.32}}},
   joint={{'support','cartilage',{0,0,0},{.72,.7,.72}}}
 }
+local detailed=require('luamolde.anatomy_profiles')
+for name,rules in pairs(detailed.profiles) do profiles[name]=rules end
 local materials={rigid=1,cartilage=.8,muscle=.55,soft=.25}
 local function localPoint(b,p)
   local x,y,z=p[1]-b.origin[1],p[2]-b.origin[2],p[3]-b.origin[3]
@@ -28,6 +30,11 @@ function A.new(binding,roles,options)
   local muscle=num(options.muscle,1,.1,2)
   local padding=num(options.padding,1,.1,2)
   local threshold=num(options.minWeight,.35,0.01,1)
+  local features={}
+  for name,value in pairs(options.features or {}) do
+    assert(detailed.features[name],'unknown anatomy feature: '..tostring(name))
+    features[name]=num(value,1,.25,2)
+  end
   local model={binding=binding,volumes={},byPoint={}}
   for name,role in pairs(roles) do assert(rig.names[name] and profiles[role],'unknown anatomy bone or role') end
   for index,b in ipairs(rig.bones) do
@@ -48,7 +55,9 @@ function A.new(binding,roles,options)
       for j=1,3 do center[j]=(lo[j]+hi[j])/2;half[j]=(hi[j]-lo[j])/2;assert(half[j]>1e-8,'degenerate anatomy bounds') end
       for _,rule in ipairs(profiles[role]) do
         local kind=rule[2];local scale=kind=='muscle' and muscle or kind=='soft' and padding or 1
-        local v={name=b.name..'.'..rule[1],kind=kind,bone=index,center={},radii={},rigidity=materials[kind]}
+        local feature=rule[5]
+        if feature then scale=scale*(features[feature] or 1) end
+        local v={name=b.name..'.'..rule[1],kind=kind,bone=index,center={},radii={},rigidity=materials[kind],feature=feature}
         for j=1,3 do v.center[j]=center[j]+half[j]*rule[3][j];v.radii[j]=half[j]*rule[4][j]*scale end
         model.volumes[#model.volumes+1]=v
         for _,id in ipairs(ids) do
@@ -65,7 +74,7 @@ function A.volumes(model,pose)
   local out={}
   for i,v in ipairs(model.volumes) do
     local b=pose.bones[v.bone]
-    out[i]={name=v.name,kind=v.kind,center=worldPoint(b,v.center),radii={v.radii[1],v.radii[2],v.radii[3]},matrix=b.matrix,rigidity=v.rigidity}
+    out[i]={name=v.name,kind=v.kind,center=worldPoint(b,v.center),radii={v.radii[1],v.radii[2],v.radii[3]},matrix=b.matrix,rigidity=v.rigidity,feature=v.feature}
   end
   return out
 end
