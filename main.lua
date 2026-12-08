@@ -2,11 +2,13 @@
 local lm=require('luamolde')
 local V,L=require('luamolde.view'),require('luamolde.loveview')
 local cube=require('examples.cube')
+local H=require('examples.humanoid')
+local humanoid
 local D=require('luamolde.depthview')
 local depthRenderer,depthError
 local perspective=true
 local renderer,texture,binding,anatomy,player,tissue,muscle,ts,ms,pose,skin
-local scene,fold,flat,wire,bones,volumes,boxes,surface,paused,textured=2,1,false,true,true,false,false,true,false,true
+local scene,fold,flat,wire,bones,volumes,boxes,surface,paused,textured=3,1,false,true,true,false,false,true,false,true
 local yaw,pitch,zoom=.4,.15,1
 function love.load()
   local ok=love.window.setMode(1000,700,{resizable=true,minwidth=640,minheight=480,depth=24})
@@ -27,6 +29,7 @@ function love.load()
   tissue=lm.Tissue.new(anatomy);pose=lm.Rig.pose(binding.rig);ts=lm.Tissue.state(tissue,pose);ms=lm.Muscle.state(muscle)
   player=lm.Animation.player(lm.Animation.clip(binding.rig,{{time=0,easing='smooth'},{time=1.2,angles={lower={0,0,125}},easing='smooth'},{time=2.4}},{loop=true}))
   skin=lm.Rig.deform(binding,pose)
+  humanoid=H.new()
 end
 function love.update(dt)
   dt=math.min(dt,.05)
@@ -38,36 +41,53 @@ function love.update(dt)
   if scene==1 then
     if love.keyboard.isDown('a') then fold=math.max(0,fold-dt) end
     if love.keyboard.isDown('d') then fold=math.min(1,fold+dt) end
+  elseif scene==3 then
+    if not paused then
+      local k=love.keyboard.isDown
+      H.update(humanoid,dt,(k('l') and 1 or 0)-(k('j') and 1 or 0),(k('k') and 1 or 0)-(k('i') and 1 or 0),k('lshift') or k('rshift'))
+    end
   elseif not flat and not paused then
     skin,pose=lm.Animation.deform(player,dt,binding,{muscle={model=muscle,state=ms},tissue={model=tissue,state=ts}})
   end
 end
 function love.draw()
   local g=love.graphics;local w,h=g.getDimensions();g.clear(.075,.095,.13,1,true,true)
-  local c=V.camera{yaw=yaw,pitch=pitch,x=w/2,y=h/2+12,scale=math.min(w,h)*(scene==1 and .19 or .038)*zoom,center=scene==1 and {.5,.5,0} or {0,9,0}}
+  local c=V.camera{yaw=yaw,pitch=pitch,x=w/2,y=h/2+12,scale=math.min(w,h)*(scene==1 and .19 or scene==3 and .027 or .038)*zoom,center=scene==1 and {.5,.5,0} or scene==3 and {humanoid.position[1],13,humanoid.position[3]} or {0,9,0}}
   local mesh=skin
   if scene==1 then mesh=lm.Origami.pose(cube.model,nil,fold)
+  elseif scene==3 then mesh=humanoid.skin
   elseif flat then mesh={vertices=lm.Mesh.position(binding.mesh,0),faces=binding.mesh.faces} end
-  local options={wire=wire,surface=surface,texture=scene==2 and textured and texture or nil,color={.65,.8,1,1}}
+  local options={wire=wire,surface=surface,texture=scene~=1 and textured and texture or nil,color={.65,.8,1,1}}
   local count;local gpu=perspective and depthRenderer and not (scene==2 and flat)
+  local displayPose,displayVolumes
+  if scene==3 then displayPose=humanoid.pose;if volumes then displayVolumes=H.volumes(humanoid) end
+  elseif scene==2 and not flat then displayPose=pose;if volumes then displayVolumes=lm.Tissue.volumes(tissue,ts,pose) end end
   if gpu then
-    local pc=D.camera(c,w,h,scene==1 and 6 or 40,.1,200)
+    local pc=D.camera(c,w,h,scene==1 and 6 or scene==3 and 55 or 40,.1,200)
+    if scene==3 then H.grid(humanoid,function(p) return D.project(pc,p) end,g) end
     count=D.draw(depthRenderer,mesh,pc,options)
     if wire then D.wire(depthRenderer,mesh,pc) end
-    if scene==2 and not flat then if bones then D.bones(depthRenderer,pose,pc) end;if volumes then D.volumes(depthRenderer,lm.Tissue.volumes(tissue,ts,pose),pc,boxes) end end
+    if bones and displayPose then D.bones(depthRenderer,displayPose,pc) end
+    if displayVolumes then D.volumes(depthRenderer,displayVolumes,pc,boxes) end
   else
+    if scene==3 then H.grid(humanoid,function(p) return V.project(c,p) end,g) end
     count=L.draw(renderer,mesh,c,options)
-    if scene==2 and not flat then if bones then L.bones(renderer,pose,c) end;if volumes then L.volumes(renderer,lm.Tissue.volumes(tissue,ts,pose),c,boxes) end end
+    if bones and displayPose then L.bones(renderer,displayPose,c) end
+    if displayVolumes then L.volumes(renderer,displayVolumes,c,boxes) end
   end
-  g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (flat and 'Flat pattern' or 'Animated arm'),20,45)
+  g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (scene==3 and ('Humanoid | '..humanoid.mode) or (flat and 'Flat pattern' or 'Animated arm')),20,45)
   g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS | '..(gpu and 'Perspective / depth' or 'Orthographic'),20,70)
-  g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   Arrows / drag: camera   Wheel: zoom   R: reset',20,h-72)
+  g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   Arrows / drag: camera   Wheel: zoom',20,h-72)
+  if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   Space Pause',20,h-96) end
   g.print('A/D Fold cube   F Flat arm   Space Pause   W Wire   S Surface',20,h-48)
   g.print('B Bones   V Anatomy   C Collision boxes   T Texture   P Projection',20,h-24)
 end
 function love.keypressed(k)
   if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
   elseif k=='2' then scene=2;yaw,pitch,zoom=.4,.15,1
+  elseif k=='3' then scene=3;yaw,pitch,zoom=.4,.15,1
+  elseif k=='g' and scene==3 and not paused then H.action(humanoid,'jump')
+  elseif k=='h' and scene==3 and not paused then H.action(humanoid,'squat')
   elseif k=='r' then yaw,pitch,zoom=.4,.15,1
   elseif k=='f' then flat=not flat;if flat then yaw,pitch=0,0 end
   elseif k=='space' then paused=not paused

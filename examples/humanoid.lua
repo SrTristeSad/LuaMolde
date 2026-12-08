@@ -1,0 +1,128 @@
+-- Ten closed mold parts; a test mannequin, not a unified skin.
+local lm=require('luamolde')
+local H={}
+local function atan2(y,x)
+  if x>0 then return math.atan(y/x) elseif x<0 then return math.atan(y/x)+(y>=0 and math.pi or -math.pi) elseif y~=0 then return y>0 and math.pi/2 or -math.pi/2 end
+  return 0
+end
+local function finite(x) return type(x)=='number' and x==x and math.abs(x)<math.huge end
+local function cap(m,ring,start)
+  local x,y,z=0,0,0;local n=#ring-1
+  for j=1,n do local v=m.vertices[ring[j]];x=x+v.x;y=y+v.y;z=z+v.z end
+  m.physicalCount=m.physicalCount+1
+  local id=#m.vertices+1
+  m.vertices[id]={x=x/n,y=y/n,z=z/n,u=.5,v=start and 0 or 1,physical=m.physicalCount}
+  for j=1,n do m.faces[#m.faces+1]=start and {id,ring[j],ring[j+1]} or {id,ring[j+1],ring[j]} end
+end
+local function tube(rig,name,length,profile,segments)
+  local sections={}
+  for i,p in ipairs(profile) do sections[i]={y=p[1]*length,rx=p[2],rz=p[3]} end
+  local m=lm.Mesh.build(lm.Pattern.new{segments=segments,step=.65,sections=sections})
+  local b=rig.rest.bones[rig.names[name]];local mat=b.matrix
+  m=lm.Surface.sweep(m,function(y)
+    return {b.origin[1]+mat[1][2]*y,b.origin[2]+mat[2][2]*y,b.origin[3]+mat[3][2]*y},{mat[1][2],mat[2][2],mat[3][2]}
+  end,{mat[1][1],mat[2][1],mat[3][1]})
+  cap(m,m.rings[1],true);cap(m,m.rings[#m.rings],false)
+  m.ports=nil;return m
+end
+function H.new(options)
+  options=options or {};local segments=options.segments or 16
+  local marks={pelvis={0,10,0},waist={0,12,0},neck={0,20.5,0},crown={0,26,0}}
+  local spec={{name='pelvis',from='pelvis',to='waist'},{name='torso',parent='pelvis',from='waist',to='neck',role='torso'},{name='head',parent='torso',from='neck',to='crown',role='head'}}
+  local map={spine='torso',head='head'}
+  for _,side in ipairs({'L','R'}) do
+    local s=side=='L' and -1 or 1
+    marks['shoulder'..side]={3.1*s,19.7,0};marks['elbow'..side]={4.6*s,14.7,0}
+    marks['wrist'..side]={5.8*s,10.7,0};marks['finger'..side]={6.25*s,9.2,0}
+    marks['hip'..side]={1.8*s,11,0};marks['knee'..side]={1.8*s,5.5,0}
+    marks['ankle'..side]={1.8*s,1.3,0};marks['toe'..side]={1.8*s,.9,-2}
+    local function bone(n,parent,a,b,role,lo,hi)
+      spec[#spec+1]={name=n..side,parent=parent,from=a..side,to=b..side,role=role,min=lo,max=hi}
+    end
+    bone('arm','torso','shoulder','elbow','limb',{-100,-45,-65},{100,45,65})
+    bone('elbow','arm'..side,'elbow','wrist','limb',{-145,0,0},{0,0,0})
+    bone('hand','elbow'..side,'wrist','finger',nil,{-45,-20,-20},{45,20,20})
+    bone('hip','pelvis','hip','knee','limb',{-110,-25,-35},{80,25,35})
+    bone('knee','hip'..side,'knee','ankle','limb',{0,0,0},{140,0,0})
+    bone('foot','knee'..side,'ankle','toe',nil,{-35,0,0},{35,0,0})
+    map['arm'..side]={bone='arm'..side,sign=-1}
+    map['elbow'..side]={bone='elbow'..side,sign=-1}
+    map['hip'..side]={bone='hip'..side,sign=-1}
+    map['knee'..side]='knee'..side;map['ankle'..side]='foot'..side
+  end
+  local rig,roles=lm.AutoRig.generate(marks,spec)
+  local parts,groups={},{}
+  local function add(name,length,profile,allowed)
+    parts[#parts+1]=tube(rig,name,length,profile,segments);groups[#parts]=allowed
+  end
+  local function len(name) return rig.bones[rig.names[name]].length end
+  add('pelvis',len('pelvis')+len('torso'),{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'})
+  add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'})
+  local muscleSpec={}
+  for _,side in ipairs({'L','R'}) do
+    local arm,elbow,hand='arm'..side,'elbow'..side,'hand'..side
+    local hip,knee,foot='hip'..side,'knee'..side,'foot'..side
+    add(arm,len(arm)+len(elbow),{{0,1.25,1.2},{.24,1.3,1.2},{.55,.85,.85},{.73,.95,.9},{1,.55,.6}},{arm,elbow})
+    add(hand,len(hand),{{0,.55,.6},{.45,.68,.55},{1,.28,.28}},{hand})
+    add(hip,len(hip)+len(knee),{{0,1.65,1.5},{.22,1.55,1.4},{.57,.95,.9},{.77,1.1,1},{1,.65,.65}},{hip,knee})
+    add(foot,len(foot),{{0,.65,.65},{.5,.85,.55},{1,.55,.38}},{foot})
+    for _,pair in ipairs({{arm,elbow},{hip,knee}}) do
+      muscleSpec[#muscleSpec+1]={name=pair[1]..'.flexor',bone=pair[1],from={bone=pair[1],point={0,len(pair[1])*.4,0}},to={bone=pair[2],point={0,len(pair[2])*.65,0}},gain=.65}
+    end
+  end
+  local mesh=lm.Surface.assemble(parts,{})
+  assert(mesh.report.closed,'mannequin has open component edges')
+  local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15})
+  local binding=lm.Rig.bind(rig,mesh,weights)
+  local anatomy=lm.Anatomy.new(binding,roles)
+  local muscle=lm.Muscle.new(binding,muscleSpec)
+  local tissue=lm.Tissue.new(anatomy)
+  local clips={}
+  for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
+  local pose=lm.Rig.pose(rig)
+  return {rig=rig,mesh=mesh,binding=binding,anatomy=anatomy,muscle=muscle,tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups}
+end
+local function play(h,kind)
+  if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
+end
+function H.action(h,kind)
+  assert(kind=='jump' or kind=='squat','unknown mannequin action')
+  if not h.action then h.action=kind;play(h,kind) end
+end
+function H.update(h,dt,dx,dz,run)
+  assert(finite(dt) and dt>=0 and dt<=.25 and finite(dx) and finite(dz),'invalid mannequin step')
+  local n=math.sqrt(dx*dx+dz*dz)
+  if n>1 then dx,dz=dx/n,dz/n end
+  if h.action and h.player.time>=h.clips[h.action].duration then h.action=nil end
+  if not h.action then play(h,n>0 and (run and 'run' or 'walk') or 'idle') end
+  if n>0 and h.action~='squat' then
+    local speed=run and 7 or 3.5
+    h.position[1]=h.position[1]+dx*speed*dt;h.position[3]=h.position[3]+dz*speed*dt
+    local target=math.deg(atan2(-dx,-dz))
+    local turn=(target-h.heading+180)%360-180
+    h.heading=(h.heading+turn*math.min(1,dt*12)+180)%360-180
+  end
+  local _,s=lm.Animation.update(h.player,dt)
+  s.angles.pelvis[2]=h.heading
+  for j=1,3 do s.translation[j]=s.translation[j]+h.position[j] end
+  h.pose=lm.Rig.pose(h.rig,s.angles,s.translation)
+  lm.Muscle.update(h.muscle,h.ms,h.pose,dt)
+  local skin=lm.Muscle.deform(h.muscle,h.ms,h.pose)
+  lm.Tissue.update(h.tissue,h.ts,h.pose,dt)
+  h.skin,h.report=lm.Tissue.deform(h.tissue,h.ts,h.pose,skin)
+  return h.skin,h.pose,h.report
+end
+function H.volumes(h) return lm.Tissue.volumes(h.tissue,h.ts,h.pose) end
+-- Draw before the surface; this grid is not a collision plane.
+function H.grid(h,project,g)
+  local x,z=math.floor(h.position[1]/4)*4,math.floor(h.position[3]/4)*4
+  g.push('all');g.setColor(.25,.34,.45,.45);g.setLineWidth(1)
+  for i=-5,5 do
+    local a,b=project({x+i*4,0,z-20}),project({x+i*4,0,z+20})
+    if a and b then g.line(a.x,a.y,b.x,b.y) end
+    a,b=project({x-20,0,z+i*4}),project({x+20,0,z+i*4})
+    if a and b then g.line(a.x,a.y,b.x,b.y) end
+  end
+  g.pop()
+end
+return H
