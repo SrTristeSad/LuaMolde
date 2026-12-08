@@ -2,7 +2,7 @@
 
 Pressione 3 para abrir a cena de corpo inteiro. I/J/K/L deslocam o personagem no plano XZ; Shift corre; G salta; H agacha; Espaço pausa. Setas/arraste orbitam a câmera, roda aproxima, P alterna perspectiva, B mostra ossos, V volumes, C caixas, W malha e T textura. As cenas 1 e 2 continuam disponíveis.
 
-`examples/humanoid.lua` integra Pattern, Mesh, Surface, AutoRig, Rig, Anatomy, Muscle, Tissue, Motion e Animation. Gera dez moldes tubulares tampados, quinze ossos hierárquicos e pesos restritos por peça. O corpo é um manequim geométrico neutro, sem arte final. Os movimentos são procedurais e o deslocamento global é independente dos ciclos das pernas. A grade é apenas referência visual.
+`examples/humanoid.lua` integra Pattern, Mesh, Surface, AutoRig, Rig, Anatomy, Muscle, Tissue, Motion e Animation. Gera dez moldes tubulares, uma faixa de transição soldada no pescoço, quinze ossos hierárquicos e pesos restritos por peça. O corpo é um manequim geométrico neutro, sem arte final. Os movimentos são procedurais e o deslocamento global é independente dos ciclos das pernas. A grade é apenas referência visual.
 
 ```lua
 local H=require('examples.humanoid')
@@ -12,6 +12,6 @@ H.action(model,'jump')
 local mesh,pose=H.update(model,1/60,0,0,false)
 ```
 
-As peças são fechadas individualmente, não costuradas entre si. Podem se sobrepor ou apresentar lacunas em articulações; o relatório de fechamento não garante uma pele única. Mãos e pés são volumes simplificados, sem dedos articulados; rosto sem detalhes. Não há IK de chão, colisão automática, física balística, root motion sincronizado, ou conservação global de volume. A textura quadriculada usa os UV tubulares; as tampas têm UV degenerado na direção longitudinal. O personagem é uma cena de integração, não um modelo de produção.
+Cabeça e tronco são costurados por uma faixa de transição; as demais peças são fechadas individualmente. Podem se sobrepor ou apresentar lacunas em articulações; o relatório de fechamento não garante uma pele corporal única. Mãos e pés são volumes simplificados, sem dedos articulados; rosto sem detalhes. Não há IK de chão, colisão automática, física balística, root motion sincronizado, ou conservação global de volume. A textura quadriculada usa os UV tubulares; as tampas têm UV degenerado na direção longitudinal. O personagem é uma cena de integração, não um modelo de produção.
 
 Teste: `lua tests/humanoid.lua` a partir da raiz. O teste verifica topologia das peças, limites articulares, costuras UV e 240 quadros integrados. A execução real no LÖVE deve ser verificada separadamente.

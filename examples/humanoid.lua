@@ -1,4 +1,4 @@
--- Ten closed mold parts; a test mannequin, not a unified skin.
+-- Test mannequin with a welded neck; other branches remain separate.
 local lm=require('luamolde')
 local H={}
 local function atan2(y,x)
@@ -14,7 +14,7 @@ local function cap(m,ring,start)
   m.vertices[id]={x=x/n,y=y/n,z=z/n,u=.5,v=start and 0 or 1,physical=m.physicalCount}
   for j=1,n do m.faces[#m.faces+1]=start and {id,ring[j],ring[j+1]} or {id,ring[j+1],ring[j]} end
 end
-local function tube(rig,name,length,profile,segments)
+local function tube(rig,name,length,profile,segments,openStart,openFinish)
   local sections={}
   for i,p in ipairs(profile) do sections[i]={y=p[1]*length,rx=p[2],rz=p[3]} end
   local m=lm.Mesh.build(lm.Pattern.new{segments=segments,step=.65,sections=sections})
@@ -22,8 +22,9 @@ local function tube(rig,name,length,profile,segments)
   m=lm.Surface.sweep(m,function(y)
     return {b.origin[1]+mat[1][2]*y,b.origin[2]+mat[2][2]*y,b.origin[3]+mat[3][2]*y},{mat[1][2],mat[2][2],mat[3][2]}
   end,{mat[1][1],mat[2][1],mat[3][1]})
-  cap(m,m.rings[1],true);cap(m,m.rings[#m.rings],false)
-  m.ports=nil;return m
+  if not openStart then cap(m,m.rings[1],true);m.ports.start=nil end
+  if not openFinish then cap(m,m.rings[#m.rings],false);m.ports.finish=nil end
+  return m
 end
 function H.new(options)
   options=options or {};local segments=options.segments or 16
@@ -52,12 +53,12 @@ function H.new(options)
   end
   local rig,roles=lm.AutoRig.generate(marks,spec)
   local parts,groups={},{}
-  local function add(name,length,profile,allowed)
-    parts[#parts+1]=tube(rig,name,length,profile,segments);groups[#parts]=allowed
+  local function add(name,length,profile,allowed,openStart,openFinish)
+    parts[#parts+1]=tube(rig,name,length,profile,segments,openStart,openFinish);groups[#parts]=allowed
   end
   local function len(name) return rig.bones[rig.names[name]].length end
-  add('pelvis',len('pelvis')+len('torso'),{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'})
-  add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'})
+  add('pelvis',len('pelvis')+len('torso')-.4,{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'},false,true)
+  add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'},true,false)
   local muscleSpec={}
   for _,side in ipairs({'L','R'}) do
     local arm,elbow,hand='arm'..side,'elbow'..side,'hand'..side
@@ -70,7 +71,8 @@ function H.new(options)
       muscleSpec[#muscleSpec+1]={name=pair[1]..'.flexor',bone=pair[1],from={bone=pair[1],point={0,len(pair[1])*.4,0}},to={bone=pair[2],point={0,len(pair[2])*.65,0}},gain=.65}
     end
   end
-  local mesh=lm.Surface.assemble(parts,{})
+  local mesh,junctions=lm.Junction.assemble(parts,{{a=1,b=2,rows=4}})
+  groups[junctions[1].part]={'torso','head'}
   assert(mesh.report.closed,'mannequin has open component edges')
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15})
   local binding=lm.Rig.bind(rig,mesh,weights)
@@ -80,7 +82,7 @@ function H.new(options)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,anatomy=anatomy,muscle=muscle,tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups}
+  return {rig=rig,mesh=mesh,binding=binding,anatomy=anatomy,muscle=muscle,tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
