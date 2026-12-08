@@ -1,0 +1,65 @@
+-- Run from repository root with LÖVE 11.x. Library modules remain independent.
+local lm=require('luamolde')
+local V,L=require('luamolde.view'),require('luamolde.loveview')
+local cube=require('examples.cube')
+local renderer,texture,binding,anatomy,player,tissue,muscle,ts,ms,pose,skin
+local scene,fold,flat,wire,bones,volumes,boxes,surface,paused,textured=2,1,false,true,true,false,false,true,false,true
+local yaw,pitch,zoom=.4,.15,1
+function love.load()
+  love.window.setMode(1000,700,{resizable=true,minwidth=640,minheight=480})
+  love.window.setTitle('LuaMolde | Geometry Lab')
+  renderer=L.new();local data=love.image.newImageData(128,128)
+  for y=0,127 do for x=0,127 do local k=(math.floor(x/16)+math.floor(y/16))%2==0 and .95 or .62;data:setPixel(x,y,k,k,k,1) end end
+  texture=love.graphics.newImage(data)
+  local mesh=lm.Mesh.build(lm.Pattern.new{segments=24,step=.5,sections={{y=0,rx=2.3,rz=2},{y=5,rx=2.6,rz=2.2},{y=10,rx=1.8,rz=1.6},{y=14,rx=2,rz=1.7},{y=18,rx=1.25,rz=1.2}}})
+  local marks={shoulder={0,0,0},elbow={0,10,0},wrist={0,18,0}}
+  binding=lm.AutoRig.bind(marks,{{name='upper',from='shoulder',to='elbow'},{name='lower',parent='upper',from='elbow',to='wrist',min={0,0,0},max={0,0,140}}},mesh)
+  anatomy=lm.Anatomy.new(binding,{upper='limb',lower='limb'})
+  muscle=lm.Muscle.new(binding,{{name='flexor',bone='upper',from={bone='upper',point={0,4,0}},to={bone='lower',point={0,6,0}}}})
+  tissue=lm.Tissue.new(anatomy);pose=lm.Rig.pose(binding.rig);ts=lm.Tissue.state(tissue,pose);ms=lm.Muscle.state(muscle)
+  player=lm.Animation.player(lm.Animation.clip(binding.rig,{{time=0,easing='smooth'},{time=1.2,angles={lower={0,0,125}},easing='smooth'},{time=2.4}},{loop=true}))
+  skin=lm.Rig.deform(binding,pose)
+end
+function love.update(dt)
+  dt=math.min(dt,.05)
+  local speed=1.5*dt
+  if love.keyboard.isDown('left') then yaw=yaw-speed end
+  if love.keyboard.isDown('right') then yaw=yaw+speed end
+  if love.keyboard.isDown('up') then pitch=math.min(1.5,pitch+speed) end
+  if love.keyboard.isDown('down') then pitch=math.max(-1.5,pitch-speed) end
+  if scene==1 then
+    if love.keyboard.isDown('a') then fold=math.max(0,fold-dt) end
+    if love.keyboard.isDown('d') then fold=math.min(1,fold+dt) end
+  elseif not flat and not paused then
+    skin,pose=lm.Animation.deform(player,dt,binding,{muscle={model=muscle,state=ms},tissue={model=tissue,state=ts}})
+  end
+end
+function love.draw()
+  local g=love.graphics;local w,h=g.getDimensions();g.clear(.075,.095,.13,1)
+  local c=V.camera{yaw=yaw,pitch=pitch,x=w/2,y=h/2+12,scale=math.min(w,h)*(scene==1 and .19 or .038)*zoom,center=scene==1 and {.5,.5,0} or {0,9,0}}
+  local mesh=skin
+  if scene==1 then mesh=lm.Origami.pose(cube.model,nil,fold)
+  elseif flat then mesh={vertices=lm.Mesh.position(binding.mesh,0),faces=binding.mesh.faces} end
+  local count=L.draw(renderer,mesh,c,{wire=wire,surface=surface,texture=scene==2 and textured and texture or nil,color={.65,.8,1,1}})
+  if scene==2 and not flat then if bones then L.bones(renderer,pose,c) end;if volumes then L.volumes(renderer,lm.Tissue.volumes(tissue,ts,pose),c,boxes) end end
+  g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (flat and 'Flat pattern' or 'Animated arm'),20,45)
+  g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS',20,70)
+  g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   Arrows / drag: camera   Wheel: zoom   R: reset',20,h-72)
+  g.print('A/D Fold cube   F Flat arm   Space Pause   W Wire   S Surface',20,h-48)
+  g.print('B Bones   V Anatomy   C Collision boxes   T Texture',20,h-24)
+end
+function love.keypressed(k)
+  if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
+  elseif k=='2' then scene=2;yaw,pitch,zoom=.4,.15,1
+  elseif k=='r' then yaw,pitch,zoom=.4,.15,1
+  elseif k=='f' then flat=not flat;if flat then yaw,pitch=0,0 end
+  elseif k=='space' then paused=not paused
+  elseif k=='w' then wire=not wire elseif k=='s' then surface=not surface
+  elseif k=='b' then bones=not bones elseif k=='v' then volumes=not volumes
+  elseif k=='c' then boxes=not boxes;if boxes then volumes=true end
+  elseif k=='t' then textured=not textured end
+end
+function love.mousemoved(_,_,dx,dy)
+  if love.mouse.isDown(1) then yaw=yaw+dx*.01;pitch=math.max(-1.5,math.min(1.5,pitch+dy*.01)) end
+end
+function love.wheelmoved(_,y) zoom=math.max(.25,math.min(4,zoom*math.exp(y*.1))) end

@@ -5,3 +5,9 @@ Biblioteca Lua para construir superfícies tridimensionais articuladas a partir 
 O objetivo é desenhar a superfície e descrever suas costuras, medidas e articulações sem precisar modelar manualmente em 3D. A geometria tridimensional é gerada pelo motor. Uma imagem isolada não contém todas as informações de profundidade; o molde inclui metadados explícitos.
 
 Projeto experimental. A API e o formato de molde ainda estão em desenvolvimento.
+
+## Geometry Lab
+
+Para testar o visualizador, baixe o repositório, extraia e execute `love .` na raiz (LÖVE 11.x). Há duas cenas: cubo dobrável e braço articulado com textura, ossos e tecidos. Consulte [controles e limitações](docs/viewer.md).
+
+A biblioteca continua independente de LÖVE: `local lm = require("luamolde")`. A documentação de cada módulo está em `docs/` e os testes em `tests/`.
