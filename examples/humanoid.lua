@@ -114,12 +114,14 @@ function H.new(options)
     end
   end
   local anatomy=lm.Anatomy.new(binding,roles,options.anatomy)
-  local muscle=lm.Muscle.new(binding,muscleSpec)
+  local contractile=lm.Contractile.new(anatomy,lm.Contractile.humanoid(anatomy))
+  -- Avoid double bulging the same limb in the detailed-volume path.
+  local muscle=lm.Muscle.new(binding,#contractile.items>0 and {} or muscleSpec)
   local tissue=lm.Tissue.new(anatomy)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,skinModel=skinModel,anatomy=anatomy,muscle=muscle,tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
+  return {rig=rig,mesh=mesh,binding=binding,skinModel=skinModel,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
@@ -150,7 +152,9 @@ function H.update(h,dt,dx,dz,run)
   if h.correctSkin~=false then
     skin,h.skinReport=lm.Skin.correct(h.skinModel,skin,{iterations=4,maxOffset=.35})
   else h.skinReport=nil end
-  lm.Tissue.update(h.tissue,h.ts,h.pose,dt)
+  local scales,report=lm.Contractile.update(h.contractile,h.cs,h.pose,dt)
+  h.muscleReport=report
+  lm.Tissue.update(h.tissue,h.ts,h.pose,dt,{muscleScale=scales})
   h.skin,h.report=lm.Tissue.deform(h.tissue,h.ts,h.pose,skin)
   return h.skin,h.pose,h.report
 end

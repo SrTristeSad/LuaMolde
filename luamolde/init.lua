@@ -1,5 +1,5 @@
 return {
-  version="0.21.0-dev",
+  version="0.22.0-dev",
   Pattern=require("luamolde.pattern"),
   Mesh=require("luamolde.mesh"),
   Assembly=require("luamolde.assembly"),
@@ -19,5 +19,6 @@ return {
   Junction=require("luamolde.junction"),
   Branch=require("luamolde.branch"),
   Topology=require("luamolde.topology"),
-  Skin=require("luamolde.skin")
+  Skin=require("luamolde.skin"),
+  Contractile=require("luamolde.contractile")
 }

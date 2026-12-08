@@ -37,7 +37,7 @@ end
 function T.state(model,pose)
   local volumes=Anatomy.volumes(model.anatomy,pose)
   local s={model=model,items={}}
-  for i,v in ipairs(volumes) do s.items[i]={center=vec(v.center),target=vec(v.center),velocity={0,0,0},compression=0} end
+  for i,v in ipairs(volumes) do s.items[i]={center=vec(v.center),target=vec(v.center),velocity={0,0,0},compression=0,muscleScale=1} end
   return s
 end
 -- Implicit spring integration; interpolate moving anchors within each update.
@@ -46,8 +46,13 @@ function T.update(model,state,pose,dt,inputs)
   assert(state.model==model,'incompatible tissue state')
   dt=num(dt,nil,0,.25);inputs=inputs or {}
   local forces,loads=inputs.forces or {},inputs.compression or {}
+  local scales=inputs.muscleScale or {}
   for name,f in pairs(forces) do assert(model.names[name],'unknown tissue force');vec(f) end
   for name,v in pairs(loads) do assert(model.names[name],'unknown tissue compression');num(v,nil,0,1) end
+  for name,v in pairs(scales) do
+    local i=assert(model.names[name],'unknown muscle volume')
+    assert(model.items[i].volume.kind=='muscle','scale requires muscle volume');num(v,nil,.6,1.4)
+  end
   local targets=Anatomy.volumes(model.anatomy,pose)
   local steps=math.max(1,math.ceil(dt*240));local h=dt/steps
   for i,m in ipairs(model.items) do
@@ -78,12 +83,13 @@ function T.update(model,state,pose,dt,inputs)
     s.target=vec(target)
     local load=(loads[m.volume.name] or 0)*m.maxCompression
     s.compression=load+(s.compression-load)*math.exp(-m.omega*dt)
+    s.muscleScale=scales[m.volume.name] or 1
   end
   return state
 end
 -- Compress along local Y and expand X/Z to preserve ellipsoid volume.
 local function radii(m,s)
-  local a=1-s.compression;local b=1/math.sqrt(a);local r=m.volume.radii
+  local a=(1-s.compression)*(s.muscleScale or 1);local b=1/math.sqrt(a);local r=m.volume.radii
   return {r[1]*b,r[2]*a,r[3]*b}
 end
 function T.volumes(model,state,pose)
@@ -91,7 +97,7 @@ function T.volumes(model,state,pose)
   local targets=Anatomy.volumes(model.anatomy,pose)
   for i,m in ipairs(model.items) do
     local s=state.items[i];local v=targets[i]
-    v.center=vec(s.center);v.radii=radii(m,s);v.mass=m.mass;v.compression=s.compression
+    v.center=vec(s.center);v.radii=radii(m,s);v.mass=m.mass;v.compression=s.compression;v.muscleScale=s.muscleScale
   end
   return targets
 end

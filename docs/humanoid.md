@@ -19,3 +19,5 @@ Teste: `lua tests/humanoid.lua` a partir da raiz. O teste verifica topologia das
 A partir de 0.20, Skin.correct limita deformações extremas das arestas após Muscle.deform e antes de Tissue.deform. h.skinReport registra o erro antes/depois desta etapa; a projeção anatômica posterior pode modificar novamente as arestas. Para comparar com o método anterior, defina h.correctSkin=false.
 
 A partir de 0.21, o manequim usa 55 volumes anatômicos detalhados. Configure os tamanhos em H.new({anatomy={features={chest=1.2,calves=1.1}}}) ou use detailedAnatomy=false para os perfis antigos. Consulte [perfis anatômicos](anatomy_profiles.md).
+
+A partir de 0.22, Contractile calcula o alongamento e a contração de 18 volumes musculares pelas inserções ósseas. O modo detalhado substitui os quatro abaulamentos antigos por essa deformação volumétrica; detailedAnatomy=false conserva o comportamento anterior. Consulte [Contractile](contractile.md).
