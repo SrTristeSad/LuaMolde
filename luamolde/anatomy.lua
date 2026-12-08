@@ -14,7 +14,7 @@ local profiles={
 }
 local detailed=require('luamolde.anatomy_profiles')
 for name,rules in pairs(detailed.profiles) do profiles[name]=rules end
-local materials={rigid=1,cartilage=.8,muscle=.55,soft=.25}
+local materials={rigid=1,cartilage=.8,muscle=.55,soft=.25,fat=.15}
 local function localPoint(b,p)
   local x,y,z=p[1]-b.origin[1],p[2]-b.origin[2],p[3]-b.origin[3]
   local m=b.matrix;local q={}
@@ -54,7 +54,7 @@ function A.new(binding,roles,options)
       local center,half={},{}
       for j=1,3 do center[j]=(lo[j]+hi[j])/2;half[j]=(hi[j]-lo[j])/2;assert(half[j]>1e-8,'degenerate anatomy bounds') end
       for _,rule in ipairs(profiles[role]) do
-        local kind=rule[2];local scale=kind=='muscle' and muscle or kind=='soft' and padding or 1
+        local kind=rule[2];local scale=kind=='muscle' and muscle or (kind=='soft' or kind=='fat') and padding or 1
         local feature=rule[5]
         if feature then scale=scale*(features[feature] or 1) end
         local v={name=b.name..'.'..rule[1],kind=kind,bone=index,center={},radii={},rigidity=materials[kind],feature=feature}

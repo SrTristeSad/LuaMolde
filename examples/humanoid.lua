@@ -106,6 +106,7 @@ function H.new(options)
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15})
   local binding=lm.Rig.bind(rig,mesh,weights)
   local skinModel=lm.Skin.new(mesh)
+  local skinMobility=lm.Skin.mobility(binding,options.skinMobility or {head=.3,handL=.55,handR=.55,footL=.45,footR=.45,torso=.9,pelvis=.9})
   if options.detailedAnatomy~=false then
     roles.pelvis='pelvisDetailed';roles.torso='torsoDetailed';roles.head='headDetailed'
     for _,side in ipairs({'L','R'}) do
@@ -117,11 +118,11 @@ function H.new(options)
   local contractile=lm.Contractile.new(anatomy,lm.Contractile.humanoid(anatomy))
   -- Avoid double bulging the same limb in the detailed-volume path.
   local muscle=lm.Muscle.new(binding,#contractile.items>0 and {} or muscleSpec)
-  local tissue=lm.Tissue.new(anatomy)
+  local tissue=lm.Tissue.new(anatomy,options.tissue)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,skinModel=skinModel,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
+  return {rig=rig,mesh=mesh,binding=binding,skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
@@ -150,7 +151,7 @@ function H.update(h,dt,dx,dz,run)
   lm.Muscle.update(h.muscle,h.ms,h.pose,dt)
   local skin=lm.Muscle.deform(h.muscle,h.ms,h.pose)
   if h.correctSkin~=false then
-    skin,h.skinReport=lm.Skin.correct(h.skinModel,skin,{iterations=4,maxOffset=.35})
+    skin,h.skinReport=lm.Skin.correct(h.skinModel,skin,{iterations=4,maxOffset=.35,mobility=h.skinMobility})
   else h.skinReport=nil end
   local scales,report=lm.Contractile.update(h.contractile,h.cs,h.pose,dt)
   h.muscleReport=report

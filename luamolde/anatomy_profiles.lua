@@ -11,39 +11,39 @@ P.profiles={
     {'obliqueL','muscle',{-.64,-.30,0},{.29,.52,.62},'abdomen'},
     {'obliqueR','muscle',{.64,-.30,0},{.29,.52,.62},'abdomen'},
     {'back','muscle',{0,.08,.40},{.70,.72,.43},'back'},
-    {'subcutaneous','soft',{0,0,0},{.88,.84,.86},'fat'}
+    {'subcutaneous','fat',{0,0,0},{.88,.84,.86},'fat'}
   },
   pelvisDetailed={
     {'frame','rigid',{0,.05,0},{.58,.65,.50}},
     {'gluteL','muscle',{-.42,-.10,.42},{.48,.64,.46},'glutes'},
     {'gluteR','muscle',{.42,-.10,.42},{.48,.64,.46},'glutes'},
-    {'padding','soft',{0,0,0},{.88,.84,.86},'fat'}
+    {'padding','fat',{0,0,0},{.88,.84,.86},'fat'}
   },
   upperArm={
     {'core','rigid',{0,0,0},{.27,.94,.27}},
     {'deltoid','muscle',{0,-.65,0},{.80,.31,.80},'shoulders'},
     {'biceps','muscle',{0,.02,-.34},{.65,.53,.55},'arms'},
     {'triceps','muscle',{0,.02,.30},{.65,.65,.53},'arms'},
-    {'padding','soft',{0,0,0},{.83,.82,.83},'fat'}
+    {'padding','fat',{0,0,0},{.83,.82,.83},'fat'}
   },
   forearm={
     {'core','rigid',{0,0,0},{.30,.94,.30}},
     {'flexors','muscle',{0,-.15,-.23},{.70,.64,.60},'arms'},
     {'extensors','muscle',{0,-.10,.28},{.63,.61,.55},'arms'},
-    {'padding','soft',{0,0,0},{.80,.81,.80},'fat'}
+    {'padding','fat',{0,0,0},{.80,.81,.80},'fat'}
   },
   thigh={
     {'core','rigid',{0,0,0},{.28,.94,.28}},
     {'quadriceps','muscle',{0,-.10,-.30},{.73,.70,.58},'thighs'},
     {'hamstrings','muscle',{0,.02,.32},{.69,.68,.55},'thighs'},
-    {'padding','soft',{0,0,0},{.86,.84,.86},'fat'}
+    {'padding','fat',{0,0,0},{.86,.84,.86},'fat'}
   },
   calf={
     {'core','rigid',{0,0,-.12},{.30,.95,.30}},
     {'gastrocnemiusL','muscle',{-.29,-.30,.30},{.48,.48,.58},'calves'},
     {'gastrocnemiusR','muscle',{.29,-.30,.30},{.48,.48,.58},'calves'},
     {'soleus','muscle',{0,.20,.22},{.60,.53,.56},'calves'},
-    {'padding','soft',{0,0,0},{.80,.80,.82},'fat'}
+    {'padding','fat',{0,0,0},{.80,.80,.82},'fat'}
   },
   headDetailed={
     {'skull','rigid',{0,.12,.08},{.80,.78,.73}},

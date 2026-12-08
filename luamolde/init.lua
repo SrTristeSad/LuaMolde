@@ -1,5 +1,5 @@
 return {
-  version="0.22.0-dev",
+  version="0.23.0-dev",
   Pattern=require("luamolde.pattern"),
   Mesh=require("luamolde.mesh"),
   Assembly=require("luamolde.assembly"),

@@ -81,7 +81,7 @@ function D.bones(r,pose,c)
   for _,b in ipairs(pose.bones) do D.overlay(r,c,{b.origin,b.tip},{1,.75,.3,1}) end
 end
 function D.volumes(r,volumes,c,boxes)
-  local colors={rigid={.95,.8,.45},muscle={.95,.4,.48},soft={.9,.65,.8},cartilage={.3,.85,.8}}
+  local colors={rigid={.95,.8,.45},muscle={.95,.4,.48},soft={.9,.65,.8},fat={.93,.77,.42},cartilage={.3,.85,.8}}
   for _,v in ipairs(volumes) do
     local color=colors[v.kind] or {1,1,1}
     local function world(q)

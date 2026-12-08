@@ -1,7 +1,7 @@
 -- Bounded, bone-attached ellipsoid dynamics. Coordinates use mold units.
 local Anatomy=require('luamolde.anatomy')
 local T={}
-local defaults={rigid={density=1.8,frequency=16,damping=1,travel=0,compression=0},cartilage={density=1.1,frequency=12,damping=1,travel=.03,compression=.04},muscle={density=1.06,frequency=8,damping=.9,travel=.12,compression=.12},soft={density=.95,frequency=4,damping=.8,travel=.20,compression=.20}}
+local defaults={rigid={density=1.8,frequency=16,damping=1,travel=0,compression=0},cartilage={density=1.1,frequency=12,damping=1,travel=.03,compression=.04},muscle={density=1.06,frequency=8,damping=.9,travel=.12,compression=.12},soft={density=.95,frequency=4,damping=.8,travel=.20,compression=.20},fat={density=.9,frequency=2.5,damping=.75,travel=.35,compression=.30}}
 local function finite(x) return type(x)=='number' and x==x and math.abs(x)<math.huge end
 local function num(x,default,lo,hi)
   if x==nil then x=default end

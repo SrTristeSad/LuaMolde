@@ -35,7 +35,7 @@ end
 -- Three principal ellipsoid rings; optional collision box edges.
 function L.volumes(renderer,volumes,camera,boxes)
   local g=renderer.graphics;g.push('all');g.setLineWidth(1.5)
-  local colors={rigid={.95,.8,.45},muscle={.95,.4,.48},soft={.9,.65,.8},cartilage={.3,.85,.8}}
+  local colors={rigid={.95,.8,.45},muscle={.95,.4,.48},soft={.9,.65,.8},fat={.93,.77,.42},cartilage={.3,.85,.8}}
   for _,v in ipairs(volumes) do
     local color=colors[v.kind] or {1,1,1};g.setColor(color[1],color[2],color[3],.85)
     local function project(q)

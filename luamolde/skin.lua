@@ -42,6 +42,26 @@ function S.new(mesh)
   for i=1,#m.ids do assert(counts[i]>0,'isolated physical vertex');m.sizes[i]=m.sizes[i]/counts[i] end
   return m
 end
+-- Blend regional correction mobility by the existing normalized skin weights.
+-- Zero freezes the point for this correction stage; one is the old behavior.
+function S.mobility(binding,byBone,default)
+  byBone=byBone or {};default=num(default,1,0,1)
+  local byIndex={}
+  for name,value in pairs(byBone) do
+    local i=assert(binding.rig.names[name],'unknown mobility bone')
+    byIndex[i]=num(value,nil,0,1)
+  end
+  local result={}
+  for id,p in pairs(binding.points) do
+    local value=0
+    for _,e in ipairs(p.entries) do
+      local q=byIndex[e.index];if q==nil then q=default end
+      value=value+q*e.weight
+    end
+    result[id]=math.max(0,math.min(1,value))
+  end
+  return result
+end
 local function errors(model,p,lo,hi)
   local short,long,loss=0,0,0
   for _,e in ipairs(model.edges) do
@@ -56,6 +76,11 @@ function S.correct(model,source,options)
   local iterations=num(options.iterations,5,0,32);assert(iterations%1==0,'integer iterations required')
   local strength=num(options.strength,.65,0,1);local limit=num(options.maxOffset,.4,0,2)
   local pins=options.pins or {};for id in pairs(pins) do assert(model.index[id],'unknown pinned vertex') end
+  local mobility=options.mobility or {};for id,value in pairs(mobility) do assert(model.index[id],'unknown mobility vertex');num(value,nil,0,1) end
+  local movable={}
+  for i,id in ipairs(model.ids) do
+    movable[i]=pins[id] and 0 or (mobility[id] or 1)
+  end
   assert(#source.vertices==#model.mesh.vertices,'incompatible skin mesh')
   local p,anchor={},{}
   for i,v in ipairs(source.vertices) do
@@ -70,18 +95,19 @@ function S.correct(model,source,options)
     for i=1,#p do delta[i]={0,0,0};counts[i]=0 end
     for _,e in ipairs(model.edges) do
       local a,b=e.a,e.b;local d,x,y,z=dist(p[a],p[b]);local goal=math.max(lo*e.length,math.min(hi*e.length,d))
-      local wa=pins[model.ids[a]] and 0 or 1;local wb=pins[model.ids[b]] and 0 or 1
+      local wa,wb=movable[a],movable[b]
       if d>1e-9 and math.abs(d-goal)>1e-9 and wa+wb>0 then
-        local f=(d-goal)/d/(wa+wb);local q={x*f,y*f,z*f}
-        if wa>0 then counts[a]=counts[a]+1;for j=1,3 do delta[a][j]=delta[a][j]+q[j] end end
-        if wb>0 then counts[b]=counts[b]+1;for j=1,3 do delta[b][j]=delta[b][j]-q[j] end end
+        local count=(wa>0 and 1 or 0)+(wb>0 and 1 or 0)
+        local f=(d-goal)/d/count;local q={x*f,y*f,z*f}
+        if wa>0 then counts[a]=counts[a]+1;for j=1,3 do delta[a][j]=delta[a][j]+q[j]*wa end end
+        if wb>0 then counts[b]=counts[b]+1;for j=1,3 do delta[b][j]=delta[b][j]-q[j]*wb end end
       end
     end
     local candidate={}
     for i,v in ipairs(p) do
       local q={};local f=counts[i]>0 and strength/counts[i] or 0
       for j=1,3 do q[j]=v[j]+delta[i][j]*f end
-      local d,x,y,z=dist(anchor[i],q);local max=limit*model.sizes[i]
+      local d,x,y,z=dist(anchor[i],q);local max=limit*model.sizes[i]*movable[i]
       if d>max and d>0 then q={anchor[i][1]+x*max/d,anchor[i][2]+y*max/d,anchor[i][3]+z*max/d} end
       candidate[i]=q
     end
