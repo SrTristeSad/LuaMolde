@@ -6,7 +6,8 @@ local function integer(x,lo,hi) return finite(x) and x%1==0 and x>=lo and x<=hi 
 local function at(i,dir,shift,n) return ((i-1)*dir+shift)%n+1 end
 local function distance(a,b) return (a.x-b.x)^2+(a.y-b.y)^2+(a.z-b.z)^2 end
 local function port(part,name)
-  assert(name=='start' or name=='finish','expected tubular start or finish port')
+  local direction=(part.portDirections or {})[name] or (name=='start' and -1 or name=='finish' and 1)
+  assert(direction==1 or direction==-1,'port needs a boundary direction')
   local r=assert(part.ports and part.ports[name],'missing open port')
   assert(#r>=4,'port needs at least three edges')
   local first,last=part.vertices[r[1]],part.vertices[r[#r]]
@@ -16,7 +17,7 @@ local function port(part,name)
     local v=assert(part.vertices[r[j]],'invalid port vertex')
     assert(not seen[v.physical],'repeated port vertex');seen[v.physical]=true
   end
-  return r
+  return r,direction
 end
 local function area2(a,b,c)
   local x,y,z=b.x-a.x,b.y-a.y,b.z-a.z
@@ -27,11 +28,10 @@ end
 -- longitudinal subdivisions; a cyclic offset is selected by squared distance.
 function J.bridge(a,ap,b,bp,options)
   options=options or {};ap=ap or 'finish';bp=bp or 'start'
-  local ar,br=port(a,ap),port(b,bp);assert(#ar==#br,'port resolutions must match')
+  local ar,ad=port(a,ap);local br,bd=port(b,bp);assert(#ar==#br,'port resolutions must match')
   local n=#ar-1;local rows=options.rows or 4
   assert(integer(rows,1,128),'invalid junction rows')
-  local ad=ap=='finish' and 1 or -1
-  local bd=bp=='start' and 1 or -1
+  bd=-bd -- second loop must oppose the terminal boundary winding
   local shift=options.shift
   if shift~=nil then assert(integer(shift,0,n-1),'invalid junction shift')
   else

@@ -27,7 +27,7 @@ assert(rev.report.orientationErrors==0 and rev.report.boundaryEdges==24)
 assert(not pcall(J.assemble,{a,b},{{a=1,b=2},{a=1,b=2}}))
 assert(not pcall(J.bridge,a,'finish',b,'start',{rows=0}))
 local H=require('examples.humanoid');local h=H.new({segments=12})
-assert(h.mesh.report.closed and #h.junctions==1 and #h.mesh.parts==11)
+assert(h.mesh.report.closed and #h.junctions==3 and #h.mesh.parts==13)
 H.update(h,1/60,0,-1,false)
 local neck=h.mesh.parts[h.junctions[1].part]
 assert(neck.first<neck.last)

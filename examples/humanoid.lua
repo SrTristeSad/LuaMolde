@@ -1,4 +1,4 @@
--- Test mannequin with a welded neck; other branches remain separate.
+-- Test mannequin with welded neck and shoulder branches.
 local lm=require('luamolde')
 local H={}
 local function atan2(y,x)
@@ -28,6 +28,7 @@ local function tube(rig,name,length,profile,segments,openStart,openFinish)
 end
 function H.new(options)
   options=options or {};local segments=options.segments or 16
+  assert(type(segments)=='number' and segments%2==0 and segments>=8 and segments<=32,'humanoid segments must be even, 8..32')
   local marks={pelvis={0,10,0},waist={0,12,0},neck={0,20.5,0},crown={0,26,0}}
   local spec={{name='pelvis',from='pelvis',to='waist'},{name='torso',parent='pelvis',from='waist',to='neck',role='torso'},{name='head',parent='torso',from='neck',to='crown',role='head'}}
   local map={spine='torso',head='head'}
@@ -60,10 +61,21 @@ function H.new(options)
   add('pelvis',len('pelvis')+len('torso')-.4,{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'},false,true)
   add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'},true,false)
   local muscleSpec={}
+  local links={{a=1,b=2,rows=4}}
+  local holes={}
+  local width=math.floor(segments/4);local height=segments/2-width
+  local top=#parts[1].rings-1
+  for _,side in ipairs({'L','R'}) do
+    local center=(side=='R' and segments/4 or segments*3/4)+1
+    local col=math.floor(center-width/2)
+    holes[#holes+1]={name='shoulder'..side,row1=top-height,row2=top,col1=col,col2=col+width}
+  end
+  parts[1]=lm.Branch.cut(parts[1],holes)
   for _,side in ipairs({'L','R'}) do
     local arm,elbow,hand='arm'..side,'elbow'..side,'hand'..side
     local hip,knee,foot='hip'..side,'knee'..side,'foot'..side
-    add(arm,len(arm)+len(elbow),{{0,1.25,1.2},{.24,1.3,1.2},{.55,.85,.85},{.73,.95,.9},{1,.55,.6}},{arm,elbow})
+    add(arm,len(arm)+len(elbow),{{0,1.25,1.2},{.24,1.3,1.2},{.55,.85,.85},{.73,.95,.9},{1,.55,.6}},{arm,elbow},true,false)
+    links[#links+1]={a=1,ap='shoulder'..side,b=#parts,rows=4}
     add(hand,len(hand),{{0,.55,.6},{.45,.68,.55},{1,.28,.28}},{hand})
     add(hip,len(hip)+len(knee),{{0,1.65,1.5},{.22,1.55,1.4},{.57,.95,.9},{.77,1.1,1},{1,.65,.65}},{hip,knee})
     add(foot,len(foot),{{0,.65,.65},{.5,.85,.55},{1,.55,.38}},{foot})
@@ -71,8 +83,12 @@ function H.new(options)
       muscleSpec[#muscleSpec+1]={name=pair[1]..'.flexor',bone=pair[1],from={bone=pair[1],point={0,len(pair[1])*.4,0}},to={bone=pair[2],point={0,len(pair[2])*.65,0}},gain=.65}
     end
   end
-  local mesh,junctions=lm.Junction.assemble(parts,{{a=1,b=2,rows=4}})
-  groups[junctions[1].part]={'torso','head'}
+  local mesh,junctions=lm.Junction.assemble(parts,links)
+  for _,link in ipairs(junctions) do
+    local target={'torso'}
+    for _,name in ipairs(groups[link.b]) do target[#target+1]=name end
+    groups[link.part]=target
+  end
   assert(mesh.report.closed,'mannequin has open component edges')
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15})
   local binding=lm.Rig.bind(rig,mesh,weights)

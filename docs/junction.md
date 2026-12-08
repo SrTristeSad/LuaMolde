@@ -11,8 +11,8 @@ local weights=lm.AutoRig.weights(rig,mesh,{parts=groups})
 local binding=lm.Rig.bind(rig,mesh,weights)
 ```
 
-rows define subdivisões longitudinais (1–128). shift é inteiro entre 0 e número de segmentos menos um. O algoritmo interpola linearmente cada par de pontos; não resolve auto-interseções, não garante continuidade de tangentes e não suaviza texturas entre cartas UV. Portas coincidentes devem ser unidas diretamente por Surface.assemble, não por uma faixa degenerada. Não cria ramificações, furos laterais, ou junções de resoluções distintas.
+rows define subdivisões longitudinais (1–128). shift é inteiro entre 0 e número de segmentos menos um. O algoritmo interpola linearmente cada par de pontos; não resolve auto-interseções, não garante continuidade de tangentes e não suaviza texturas entre cartas UV. Portas coincidentes devem ser unidas diretamente por Surface.assemble, não por uma faixa degenerada. A criação de furos laterais é fornecida pelo módulo Branch; Junction aceita portas nomeadas com orientação explícita, mas não une resoluções distintas.
 
-No manequim, cabeça e tronco passam a ter uma faixa de pescoço soldada, com influência dos dois ossos. As outras oito peças permanecem separadas. O relatório closed descreve as bordas de cada componente, não garante uma única superfície corporal ou ausência de interseções.
+No manequim, cabeça e braços são unidos ao tronco por faixas soldadas com influência dos ossos vizinhos. As outras seis peças permanecem separadas. O relatório closed descreve as bordas de cada componente, não garante uma única superfície corporal ou ausência de interseções.
 
 Teste: lua tests/junction.lua.
