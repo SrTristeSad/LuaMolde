@@ -1,5 +1,5 @@
 return {
-  version="0.6.0-dev",
+  version="0.7.0-dev",
   Pattern=require("luamolde.pattern"),
   Mesh=require("luamolde.mesh"),
   Assembly=require("luamolde.assembly"),
@@ -7,5 +7,6 @@ return {
   Closure=require("luamolde.closure"),
   Surface=require("luamolde.surface"),
   Rig=require("luamolde.rig"),
-  Muscle=require("luamolde.muscle")
+  Muscle=require("luamolde.muscle"),
+  Anatomy=require("luamolde.anatomy")
 }
