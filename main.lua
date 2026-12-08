@@ -6,9 +6,13 @@ local H=require('examples.humanoid')
 local humanoid
 local presetIndex=1
 local detailedHands=false
+local detailedFace=false
+local faceZoom=false
+local expressionIndex=1
+local expressions={'neutral','smile','sad','angry','surprised','A','O','M'}
 local function buildBody(options)
   local config={};for k,v in pairs(options) do config[k]=v end
-  config.detailedHands=detailedHands
+  config.detailedHands=detailedHands;config.detailedFace=detailedFace
   return H.new(config)
 end
 local presets={{name='Standard',options={}},{name='Tall',options={proportions={scale=1.1,legs=1.15,arms=1.1,shoulders=.9,head=.9}}},{name='Broad',options={proportions={shoulders=1.15,hips=1.1,depth=1.15,limbWidth=1.15},anatomy={features={fat=1.15,chest=1.1}}}}}
@@ -61,33 +65,43 @@ end
 function love.draw()
   local g=love.graphics;local w,h=g.getDimensions();g.clear(.075,.095,.13,1,true,true)
   local c=V.camera{yaw=yaw,pitch=pitch,x=w/2,y=h/2+12,scale=math.min(w,h)*(scene==1 and .19 or scene==3 and (.027*26/humanoid.height) or .038)*zoom,center=scene==1 and {.5,.5,0} or scene==3 and {humanoid.position[1],humanoid.height/2,humanoid.position[3]} or {0,9,0}}
+  if scene==3 and faceZoom then
+    local b=humanoid.pose.bones[humanoid.rig.names.head];local length=humanoid.rig.bones[humanoid.rig.names.head].length
+    c.center={};for i=1,3 do c.center[i]=b.origin[i]+b.matrix[i][2]*length*.53 end
+    c.scale=math.min(w,h)*.13*26/humanoid.height*zoom
+  end
   local mesh=skin
   if scene==1 then mesh=lm.Origami.pose(cube.model,nil,fold)
   elseif scene==3 then mesh=humanoid.skin
   elseif flat then mesh={vertices=lm.Mesh.position(binding.mesh,0),faces=binding.mesh.faces} end
   local options={wire=wire,surface=surface,texture=scene~=1 and textured and texture or nil,color={.65,.8,1,1}}
-  local count;local gpu=perspective and depthRenderer and not (scene==2 and flat)
+  local count;local pc;local gpu=perspective and depthRenderer and not (scene==2 and flat)
   local displayPose,displayVolumes
   if scene==3 then displayPose=humanoid.pose;if volumes then displayVolumes=H.volumes(humanoid) end
   elseif scene==2 and not flat then displayPose=pose;if volumes then displayVolumes=lm.Tissue.volumes(tissue,ts,pose) end end
   if gpu then
-    local pc=D.camera(c,w,h,scene==1 and 6 or scene==3 and (55*humanoid.height/26) or 40,.1,200)
-    if scene==3 then H.grid(humanoid,function(p) return D.project(pc,p) end,g) end
+    pc=D.camera(c,w,h,scene==1 and 6 or scene==3 and ((faceZoom and 13 or 55)*humanoid.height/26) or 40,.1,200)
+    if scene==3 and not faceZoom then H.grid(humanoid,function(p) return D.project(pc,p) end,g) end
     count=D.draw(depthRenderer,mesh,pc,options)
     if wire then D.wire(depthRenderer,mesh,pc) end
     if bones and displayPose then D.bones(depthRenderer,displayPose,pc) end
     if displayVolumes then D.volumes(depthRenderer,displayVolumes,pc,boxes) end
   else
-    if scene==3 then H.grid(humanoid,function(p) return V.project(c,p) end,g) end
+    if scene==3 and not faceZoom then H.grid(humanoid,function(p) return V.project(c,p) end,g) end
     count=L.draw(renderer,mesh,c,options)
     if bones and displayPose then L.bones(renderer,displayPose,c) end
     if displayVolumes then L.volumes(renderer,displayVolumes,c,boxes) end
+  end
+  if scene==3 and humanoid.face and surface then
+    local function project(p) if pc then return D.project(pc,p) end;return V.project(c,p) end
+    lm.Face.draw(humanoid.face,humanoid.pose,humanoid.skin,project,function(p) return V.project(c,p).depth end,g)
   end
   g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (scene==3 and ('Humanoid | '..presets[presetIndex].name..' | '..humanoid.mode) or (flat and 'Flat pattern' or 'Animated arm')),20,45)
   g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS | '..(gpu and 'Perspective / depth' or 'Orthographic'),20,70)
   g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   Arrows / drag: camera   Wheel: zoom',20,h-72)
   if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   N Body preset',20,h-96) end
   if scene==3 then g.print('M Detailed hands | U Left grip | O Right grip',20,h-120) end
+  if scene==3 then g.print('Y Face mode | Z Face zoom | E Expression | Q Blink',20,h-144) end
   g.print('A/D Fold cube   F Flat arm   Space Pause   W Wire   S Surface',20,h-48)
   g.print('B Bones   V Anatomy   C Collision boxes   T Texture   P Projection',20,h-24)
 end
@@ -95,6 +109,15 @@ function love.keypressed(k)
   if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
   elseif k=='2' then scene=2;yaw,pitch,zoom=.4,.15,1
   elseif k=='3' then scene=3;yaw,pitch,zoom=.4,.15,1
+  elseif k=='y' and scene==3 then
+    detailedFace=not detailedFace;humanoid=buildBody(presets[presetIndex].options);expressionIndex=1
+    faceZoom=detailedFace;if detailedFace then yaw,pitch,zoom=math.pi,0,1 end
+  elseif k=='z' and scene==3 then
+    faceZoom=not faceZoom;if faceZoom then yaw,pitch,zoom=math.pi,0,1 end
+  elseif k=='e' and scene==3 and humanoid.face then
+    expressionIndex=expressionIndex%#expressions+1;H.expression(humanoid,expressions[expressionIndex])
+  elseif k=='q' and scene==3 and humanoid.face then
+    local blink=humanoid.fs.target.blinkL>.5 and 0 or 1;H.faceControls(humanoid,{blinkL=blink,blinkR=blink})
   elseif k=='m' and scene==3 then
     detailedHands=not detailedHands;humanoid=buildBody(presets[presetIndex].options)
   elseif (k=='u' or k=='o') and scene==3 and humanoid.hands then

@@ -29,7 +29,7 @@ local function tube(rig,name,length,profile,segments,openStart,openFinish,startO
   return m
 end
 function H.new(options)
-  options=options or {};local segments=options.segments or (options.detailedHands and 32 or 16)
+  options=options or {};local segments=options.segments or (options.detailedHands and 32 or options.detailedFace and 24 or 16)
   assert(not options.detailedHands or segments==32,'detailed hands require 32 body segments')
   assert(type(segments)=='number' and segments%2==0 and segments>=8 and segments<=32,'humanoid segments must be even, 8..32')
   local proportions=lm.Proportions.new(options.proportions)
@@ -53,6 +53,7 @@ function H.new(options)
     map['knee'..side]='knee'..side;map['ankle'..side]='foot'..side
   end
   local hands=options.detailedHands and lm.Hand.append(marks,spec,proportions) or nil
+  if options.detailedFace then lm.Face.append(marks,spec) end
   local rig,roles=lm.AutoRig.generate(marks,spec)
   local parts,groups={},{}
   local function add(name,length,profile,allowed,openStart,openFinish,startOffset,step,partSegments)
@@ -61,7 +62,7 @@ function H.new(options)
   end
   local function len(name) return rig.bones[rig.names[name]].length end
   add('pelvis',len('pelvis')+len('torso')-.4*scale*proportions.torso,{{0,2.6,1.6},{.15,3,1.8},{.48,2.4,1.5},{.8,3.1,1.9},{1,1.05,1}}, {'pelvis','torso'},false,true,0,.35*scale*proportions.torso)
-  add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'},true,false)
+  add('head',len('head'),{{0,.8,.8},{.2,1.65,1.4},{.55,2.15,1.8},{.8,1.8,1.55},{1,.2,.2}}, {'head'},true,false,0,options.detailedFace and .2*scale*proportions.head or nil)
   local muscleSpec={}
   local links={{a=1,b=2,rows=4}}
   local holes={}
@@ -117,6 +118,8 @@ function H.new(options)
   local topology=lm.Topology.inspect(mesh)
   assert(topology.components==1 and topology.closed and topology.manifold and topology.euler==2,'expected one closed genus-zero surface')
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15*scale})
+  local face=options.detailedFace and lm.Face.new(rig,mesh,2) or nil
+  if face then lm.Face.weights(face,weights) end
   local binding=lm.Rig.bind(rig,mesh,weights)
   local skinModel=lm.Skin.new(mesh)
   local skinMobility=lm.Skin.mobility(binding,options.skinMobility or {head=.3,handL=.55,handR=.55,footL=.45,footR=.45,torso=.9,pelvis=.9})
@@ -135,7 +138,7 @@ function H.new(options)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,hands=hands,grip={L=0,R=0},gripTarget={L=0,R=0},proportions=proportions,landmarks=marks,height=marks.crown[2],skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
+  return {rig=rig,mesh=mesh,binding=binding,face=face,fs=face and lm.Face.state(face) or nil,hands=hands,grip={L=0,R=0},gripTarget={L=0,R=0},proportions=proportions,landmarks=marks,height=marks.crown[2],skinModel=skinModel,skinMobility=skinMobility,anatomy=anatomy,muscle=muscle,contractile=contractile,cs=lm.Contractile.state(contractile),tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
@@ -148,6 +151,12 @@ function H.grasp(h,side,value)
   assert(h.hands,'detailed hands required')
   assert((side=='L' or side=='R') and finite(value) and value>=0 and value<=1,'invalid grip')
   h.gripTarget[side]=value
+end
+function H.expression(h,name)
+  assert(h.face,'detailed face required');lm.Face.expression(h.fs,name)
+end
+function H.faceControls(h,controls)
+  assert(h.face,'detailed face required');lm.Face.set(h.fs,controls)
 end
 function H.update(h,dt,dx,dz,run)
   assert(finite(dt) and dt>=0 and dt<=.25 and finite(dx) and finite(dz),'invalid mannequin step')
@@ -169,6 +178,7 @@ function H.update(h,dt,dx,dz,run)
       lm.Hand.grip(h.hands[side],h.grip[side],s.angles)
     end
   end
+  if h.face then lm.Face.update(h.fs,dt);lm.Face.angles(h.fs,s.angles) end
   s.angles.pelvis[2]=h.heading
   for j=1,3 do s.translation[j]=s.translation[j]+h.position[j] end
   h.pose=lm.Rig.pose(h.rig,s.angles,s.translation)
@@ -181,6 +191,7 @@ function H.update(h,dt,dx,dz,run)
   h.muscleReport=report
   lm.Tissue.update(h.tissue,h.ts,h.pose,dt,{muscleScale=scales})
   h.skin,h.report=lm.Tissue.deform(h.tissue,h.ts,h.pose,skin)
+  if h.face then h.skin=lm.Face.deform(h.face,h.fs,h.pose,h.skin) end
   return h.skin,h.pose,h.report
 end
 function H.volumes(h) return lm.Tissue.volumes(h.tissue,h.ts,h.pose) end
