@@ -105,13 +105,14 @@ function H.new(options)
   assert(topology.components==1 and topology.closed and topology.manifold and topology.euler==2,'expected one closed genus-zero surface')
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15})
   local binding=lm.Rig.bind(rig,mesh,weights)
+  local skinModel=lm.Skin.new(mesh)
   local anatomy=lm.Anatomy.new(binding,roles)
   local muscle=lm.Muscle.new(binding,muscleSpec)
   local tissue=lm.Tissue.new(anatomy)
   local clips={}
   for _,kind in ipairs({'idle','walk','run','jump','squat'}) do clips[kind]=lm.Motion.clip(rig,map,kind) end
   local pose=lm.Rig.pose(rig)
-  return {rig=rig,mesh=mesh,binding=binding,anatomy=anatomy,muscle=muscle,tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
+  return {rig=rig,mesh=mesh,binding=binding,skinModel=skinModel,anatomy=anatomy,muscle=muscle,tissue=tissue,ms=lm.Muscle.state(muscle),ts=lm.Tissue.state(tissue,pose),clips=clips,player=lm.Animation.player(clips.idle),mode='idle',position={0,0,0},heading=0,pose=pose,skin=lm.Rig.deform(binding,pose),parts=parts,groups=groups,junctions=junctions,topology=topology}
 end
 local function play(h,kind)
   if kind~=h.mode then lm.Animation.play(h.player,h.clips[kind],.12);h.mode=kind end
@@ -139,6 +140,9 @@ function H.update(h,dt,dx,dz,run)
   h.pose=lm.Rig.pose(h.rig,s.angles,s.translation)
   lm.Muscle.update(h.muscle,h.ms,h.pose,dt)
   local skin=lm.Muscle.deform(h.muscle,h.ms,h.pose)
+  if h.correctSkin~=false then
+    skin,h.skinReport=lm.Skin.correct(h.skinModel,skin,{iterations=4,maxOffset=.35})
+  else h.skinReport=nil end
   lm.Tissue.update(h.tissue,h.ts,h.pose,dt)
   h.skin,h.report=lm.Tissue.deform(h.tissue,h.ts,h.pose,skin)
   return h.skin,h.pose,h.report

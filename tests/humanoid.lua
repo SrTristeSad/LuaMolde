@@ -5,6 +5,7 @@ assert(#h.parts==10 and #h.rig.bones==15 and h.mesh.report.closed)
 assert(h.mesh.report.boundaryEdges==0 and #h.anatomy.volumes>0)
 assert(h.topology.components==1 and h.topology.euler==2 and h.topology.manifold and h.topology.closed)
 local function verify()
+  assert(h.skinReport and h.skinReport.after.error<=h.skinReport.before.error+1e-10)
   local points={}
   for i,v in ipairs(h.skin.vertices) do
     local o=h.mesh.vertices[i];near(v.u,o.u);near(v.v,o.v)
@@ -27,5 +28,6 @@ H.action(h,'squat');local low=10
 for i=1,130 do H.update(h,1/60,0,0,false);low=math.min(low,h.pose.bones[1].origin[2]);verify() end
 assert(low<9 and h.mode=='idle')
 assert(#H.volumes(h)==#h.anatomy.volumes)
+h.correctSkin=false;H.update(h,1/60,0,0,false);assert(h.skinReport==nil)
 assert(not pcall(H.update,h,-1,0,0,false));assert(loadfile('main.lua'))
 print('Humanoid tests passed: 10 components, 15 bones, 240 integrated frames')
