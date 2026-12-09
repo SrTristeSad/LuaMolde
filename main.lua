@@ -4,6 +4,7 @@ local V,L=require('luamolde.view'),require('luamolde.loveview')
 local cube=require('examples.cube')
 local H=require('examples.humanoid')
 local humanoid
+local drawing,drawingTexture,drawingPose,drawingSkin,drawingPlayer,drawingError
 local presetIndex=1
 local detailedHands=false
 local detailedFace=false
@@ -43,6 +44,14 @@ function love.load()
   player=lm.Animation.player(lm.Animation.clip(binding.rig,{{time=0,easing='smooth'},{time=1.2,angles={lower={0,0,125}},easing='smooth'},{time=2.4}},{loop=true}))
   skin=lm.Rig.deform(binding,pose)
   humanoid=buildBody(presets[presetIndex].options)
+  drawing=require('examples.drawing').new()
+  drawingPose=drawing.binding.rig.rest;drawingSkin=lm.Rig.deform(drawing.binding,drawingPose)
+  drawingPlayer=lm.Animation.player(lm.Animation.clip(drawing.binding.rig,{{time=0,easing='smooth'},{time=1.2,angles={lower={75,0,0}},easing='smooth'},{time=2.4}},{loop=true}))
+  if love.filesystem.getInfo('drawing-front.png') then
+    local ok,result=pcall(love.graphics.newImage,'drawing-front.png')
+    if ok and result:getWidth()==drawing.model.front.width and result:getHeight()==drawing.model.front.height then drawingTexture=result
+    else drawingError='drawing-front.png must match the sample calibration (240 x 240)' end
+  end
 end
 function love.update(dt)
   dt=math.min(dt,.05)
@@ -63,6 +72,8 @@ function love.update(dt)
       end
       H.update(humanoid,dt,(k('l') and 1 or 0)-(k('j') and 1 or 0),(k('k') and 1 or 0)-(k('i') and 1 or 0),k('lshift') or k('rshift'))
     end
+  elseif scene==4 then
+    if not paused then drawingPose=lm.Animation.update(drawingPlayer,dt);drawingSkin=lm.Rig.deform(drawing.binding,drawingPose) end
   elseif not flat and not paused then
     skin,pose=lm.Animation.deform(player,dt,binding,{muscle={model=muscle,state=ms},tissue={model=tissue,state=ts}})
   end
@@ -78,11 +89,14 @@ function love.draw()
   local mesh=skin
   if scene==1 then mesh=lm.Origami.pose(cube.model,nil,fold)
   elseif scene==3 then mesh=H.visualMesh(humanoid)
+  elseif scene==4 then mesh=drawingSkin
   elseif flat then mesh={vertices=lm.Mesh.position(binding.mesh,0),faces=binding.mesh.faces} end
   local options={wire=wire,surface=surface,texture=scene~=1 and textured and not (scene==3 and humanoid.organs) and texture or nil,color={.65,.8,1,1}}
+  if scene==4 then options.texture=textured and drawingTexture or nil end
   local count;local pc;local gpu=perspective and depthRenderer and not (scene==2 and flat)
   local displayPose,displayVolumes
   if scene==3 then displayPose=humanoid.pose;if volumes then displayVolumes=H.volumes(humanoid) end
+  elseif scene==4 then displayPose=drawingPose
   elseif scene==2 and not flat then displayPose=pose;if volumes then displayVolumes=lm.Tissue.volumes(tissue,ts,pose) end end
   if gpu then
     pc=D.camera(c,w,h,scene==1 and 6 or scene==3 and ((faceZoom and 13 or 55)*humanoid.height/26) or 40,.1,200)
@@ -101,9 +115,10 @@ function love.draw()
     local function project(p) if pc then return D.project(pc,p) end;return V.project(c,p) end
     lm.Face.draw(humanoid.face,humanoid.pose,humanoid.skin,project,function(p) return V.project(c,p).depth end,g,humanoid.organs and {eye=true,pupil=true,mouth=true} or nil)
   end
-  g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (scene==3 and ('Humanoid | '..presets[presetIndex].name..' | '..humanoid.mode) or (flat and 'Flat pattern' or 'Animated arm')),20,45)
+  g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (scene==3 and ('Humanoid | '..presets[presetIndex].name..' | '..humanoid.mode) or (scene==4 and '2D drawing | reconstructed arm' or (flat and 'Flat pattern' or 'Animated arm'))),20,45)
   g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS | '..(gpu and 'Perspective / depth' or 'Orthographic'),20,70)
-  g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   Arrows / drag: camera   Wheel: zoom',20,h-72)
+  g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   4 Drawing   Arrows / drag / wheel: camera',20,h-72)
+  if scene==4 then g.print(drawingError or (drawingTexture and 'Custom front texture loaded' or 'Sample contours | optional drawing-front.png'),20,h-96) end
   if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   N Body preset',20,h-96) end
   if scene==3 then g.print('M Detailed hands | U Left grip | O Right grip',20,h-120) end
   if scene==3 then g.print('Y Face | Z Zoom | E Expression | Q Blink | X Eyes / mouth | F2 Speech demo',20,h-144) end
@@ -114,6 +129,7 @@ function love.keypressed(k)
   if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
   elseif k=='2' then scene=2;yaw,pitch,zoom=.4,.15,1
   elseif k=='3' then scene=3;yaw,pitch,zoom=.4,.15,1
+  elseif k=='4' then scene=4;yaw,pitch,zoom=math.pi,0,1
   elseif k=='x' and scene==3 then
     facialOrgans=not facialOrgans;if facialOrgans then detailedFace=true end
     humanoid=buildBody(presets[presetIndex].options);expressionIndex=1
