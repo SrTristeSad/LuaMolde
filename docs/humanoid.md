@@ -31,3 +31,5 @@ A partir de 0.25, detailedHands=true habilita dez dedos articulados e 43 ossos n
 A partir de 0.26, detailedFace=true habilita mandíbula, deformações faciais e traços de prévia; Y alterna o modo, Z aproxima, E muda expressão e Q pisca. Veja [Face](face.md).
 
 A partir de 0.27, facialOrgans=true habilita olhos volumétricos e uma cavidade oral recuada. X alterna o modo, e H.look controla o olhar. Consulte [FacialOrgans](facial_organs.md).
+
+A partir de 0.28, Speech oferece visemas com timestamps e relógio externo. oralDetails=true adiciona dentes e língua visuais; F2 inicia uma demonstração silenciosa. Consulte [Speech](speech.md).

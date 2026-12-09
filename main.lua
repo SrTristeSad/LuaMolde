@@ -13,7 +13,7 @@ local expressionIndex=1
 local expressions={'neutral','smile','sad','angry','surprised','A','O','M'}
 local function buildBody(options)
   local config={};for k,v in pairs(options) do config[k]=v end
-  config.detailedHands=detailedHands;config.detailedFace=detailedFace;config.facialOrgans=facialOrgans
+  config.detailedHands=detailedHands;config.detailedFace=detailedFace;config.facialOrgans=facialOrgans;config.oralDetails=facialOrgans
   return H.new(config)
 end
 local presets={{name='Standard',options={}},{name='Tall',options={proportions={scale=1.1,legs=1.15,arms=1.1,shoulders=.9,head=.9}}},{name='Broad',options={proportions={shoulders=1.15,hips=1.1,depth=1.15,limbWidth=1.15},anatomy={features={fat=1.15,chest=1.1}}}}}
@@ -106,7 +106,7 @@ function love.draw()
   g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   Arrows / drag: camera   Wheel: zoom',20,h-72)
   if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   N Body preset',20,h-96) end
   if scene==3 then g.print('M Detailed hands | U Left grip | O Right grip',20,h-120) end
-  if scene==3 then g.print('Y Face | Z Zoom | E Expression | Q Blink | X Eyes / mouth',20,h-144) end
+  if scene==3 then g.print('Y Face | Z Zoom | E Expression | Q Blink | X Eyes / mouth | F2 Speech demo',20,h-144) end
   g.print('A/D Fold cube   F Flat arm   Space Pause   W Wire   S Surface',20,h-48)
   g.print('B Bones   V Anatomy   C Collision boxes   T Texture   P Projection',20,h-24)
 end
@@ -124,6 +124,9 @@ function love.keypressed(k)
     faceZoom=detailedFace;if detailedFace then yaw,pitch,zoom=math.pi,0,1 end
   elseif k=='z' and scene==3 then
     faceZoom=not faceZoom;if faceZoom then yaw,pitch,zoom=math.pi,0,1 end
+  elseif k=='f2' and scene==3 and humanoid.face then
+    if humanoid.speech then H.stopSpeech(humanoid)
+    else H.speak(humanoid,lm.Speech.clip({{time=0,viseme='M'},{time=.16,viseme='A'},{time=.38,viseme='L'},{time=.52,viseme='O'},{time=.76,viseme='F'},{time=.93,viseme='I'},{time=1.2,viseme='REST'}},1.35)) end
   elseif k=='e' and scene==3 and humanoid.face then
     expressionIndex=expressionIndex%#expressions+1;H.expression(humanoid,expressions[expressionIndex])
   elseif k=='q' and scene==3 and humanoid.face then

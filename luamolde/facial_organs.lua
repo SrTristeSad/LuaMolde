@@ -66,8 +66,8 @@ function O.mouth(mesh,rig)
   out.ports.oral=nil;out.portDirections.oral=nil
   return out
 end
-function O.new(face,mesh)
-  local m={face=face,rig=face.rig,mesh=mesh,rim={},inner={},interior={},eyes={}}
+function O.new(face,mesh,oralDetails)
+  local m={oralDetails=oralDetails==true,face=face,rig=face.rig,mesh=mesh,rim={},inner={},interior={},eyes={}}
   for i,v in ipairs(mesh.vertices) do
     if v.oralRole=='rim' then m.rim[v.oral]=i
     elseif v.oralRole=='inner' then m.inner[v.oral]=i;m.interior[v.physical]=true
@@ -79,7 +79,7 @@ function O.new(face,mesh)
   end
   return m
 end
-function O.state(model) return {model=model,x=0,y=0,tx=0,ty=0} end
+function O.state(model) return {model=model,x=0,y=0,tx=0,ty=0,tongue=0} end
 function O.look(s,x,y)
   assert(finite(x) and finite(y) and math.abs(x)<=1 and math.abs(y)<=1,'invalid gaze')
   s.tx,s.ty=x,y
@@ -152,13 +152,62 @@ local function eye(model,s,fs,pose,mesh,out,e)
     end
   end
 end
--- Render-only combined mesh; the independent eyes do not enter skin topology.
+-- Small closed ellipsoids for the illustrative dental arcade and tongue.
+local function ellipsoid(out,b,c,r,color,organ)
+  local n,rows=8,4;local rings={}
+  for k=0,rows do
+    local theta=math.pi*k/rows;local ring={}
+    for j=1,(k==0 or k==rows) and 1 or n do
+      local phi=2*math.pi*(j-1)/n
+      local p=world(b,{c[1]+r[1]*math.sin(theta)*math.cos(phi),c[2]+r[2]*math.cos(theta),c[3]+r[3]*math.sin(theta)*math.sin(phi)})
+      ring[j]=#out.vertices+1;out.vertices[ring[j]]={x=p[1],y=p[2],z=p[3],u=0,v=0,color=color,organ=organ}
+    end
+    rings[k+1]=ring
+  end
+  for k=1,rows do
+    local a,z=rings[k],rings[k+1]
+    for j=1,n do local t=j%n+1
+      if #a==1 then out.faces[#out.faces+1]={a[1],z[t],z[j]}
+      elseif #z==1 then out.faces[#out.faces+1]={a[j],a[t],z[1]}
+      else out.faces[#out.faces+1]={a[j],a[t],z[j]};out.faces[#out.faces+1]={a[t],z[t],z[j]} end
+    end
+  end
+end
+local function oralDetails(model,s,fs,pose,mesh,out)
+  if fs.values.jaw<.16 then return end
+  local b=pose.bones[model.face.head]
+  local lo,hi={math.huge,math.huge,math.huge},{-math.huge,-math.huge,-math.huge}
+  for _,id in ipairs(model.rim) do
+    local p=localPoint(b,pos(mesh.vertices[id]))
+    for j=1,3 do lo[j]=math.min(lo[j],p[j]);hi[j]=math.max(hi[j],p[j]) end
+  end
+  local w,height=hi[1]-lo[1],hi[2]-lo[2]
+  if w<1e-6 or height<1e-6 then return end
+  local cx=(lo[1]+hi[1])*.5
+  local depth=model.face.length*.12
+  local enamel={.94,.91,.82,1}
+  for _,row in ipairs({'upperTeeth','lowerTeeth'}) do
+    local upper=row=='upperTeeth'
+    for i=1,6 do
+      local x=(i-3.5)/3.5
+      local ry=height*(upper and .15 or .11)
+      local y=upper and hi[2]-ry*1.25 or lo[2]+ry*1.25
+      ellipsoid(out,b,{cx+x*w*.41,y,hi[3]+depth*(.18+.16*x*x)},
+        {w*.065,ry,depth*.12},enamel,row)
+    end
+  end
+  local tongue=math.max(0,math.min(1,s.tongue or 0))
+  ellipsoid(out,b,{cx,lo[2]+height*(.28+.20*tongue),hi[3]+depth*(.68-.26*tongue)},
+    {w*.29,height*.13,depth*.20},{.70,.25,.35,1},'tongue')
+end
+-- Render-only combined mesh; independent organs do not enter skin topology.
 function O.visual(model,s,fs,pose,mesh)
   assert(s.model==model and fs.model==model.face and pose.rig==model.rig,'incompatible eye state')
   local out={vertices={},faces={}}
   for i,v in ipairs(mesh.vertices) do out.vertices[i]=v end
   for i,f in ipairs(mesh.faces) do out.faces[i]=f end
   for _,e in ipairs(model.eyes) do eye(model,s,fs,pose,mesh,out,e) end
+  if model.oralDetails then oralDetails(model,s,fs,pose,mesh,out) end
   return out
 end
 return O

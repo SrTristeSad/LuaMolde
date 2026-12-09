@@ -94,10 +94,15 @@ function F.expression(s,name)
   local p=assert(presets[name],'unknown face expression')
   for _,k in ipairs(channels) do s.target[k]=p[k] or 0 end
 end
-function F.update(s,dt)
+function F.update(s,dt,speech)
   assert(dt==nil or finite(dt) and dt>=0,'invalid facial dt')
   for _,k in ipairs(channels) do
-    local t=s.target[k];s.values[k]=dt and t+(s.values[k]-t)*math.exp(-(k:sub(1,5)=='blink' and 35 or 14)*dt) or t
+    local t=s.target[k]
+    if speech then
+      if k=='jaw' or k=='pucker' then t=speech[k]
+      elseif k=='smile' then t=math.max(t,speech.smile) end
+    end
+    s.values[k]=dt and t+(s.values[k]-t)*math.exp(-(k:sub(1,5)=='blink' and 35 or 14)*dt) or t
   end
   return s.values
 end

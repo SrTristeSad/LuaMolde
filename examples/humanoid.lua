@@ -29,8 +29,8 @@ local function tube(rig,name,length,profile,segments,openStart,openFinish,startO
   return m
 end
 function H.new(options)
-  options=options or {};if options.facialOrgans then
-    local config={};for k,v in pairs(options) do config[k]=v end;config.detailedFace=true;options=config
+  options=options or {};if options.facialOrgans or options.oralDetails then
+    local config={};for k,v in pairs(options) do config[k]=v end;config.detailedFace=true;config.facialOrgans=true;options=config
   end
   local segments=options.segments or (options.detailedHands and 32 or options.detailedFace and 24 or 16)
   assert(not options.detailedHands or segments==32,'detailed hands require 32 body segments')
@@ -125,7 +125,7 @@ function H.new(options)
   local weights=lm.AutoRig.weights(rig,mesh,{parts=groups,smooth=.15*scale})
   local face=options.detailedFace and lm.Face.new(rig,mesh,2) or nil
   if face then lm.Face.weights(face,weights) end
-  local organs=options.facialOrgans and lm.FacialOrgans.new(face,mesh) or nil
+  local organs=options.facialOrgans and lm.FacialOrgans.new(face,mesh,options.oralDetails) or nil
   local binding=lm.Rig.bind(rig,mesh,weights)
   local skinModel=lm.Skin.new(mesh)
   local skinMobility=lm.Skin.mobility(binding,options.skinMobility or {head=.3,handL=.55,handR=.55,footL=.45,footR=.45,torso=.9,pelvis=.9})
@@ -165,6 +165,13 @@ end
 function H.faceControls(h,controls)
   assert(h.face,'detailed face required');lm.Face.set(h.fs,controls)
 end
+function H.speak(h,clip)
+  assert(h.face,'detailed face required');h.speech=lm.Speech.player(clip)
+end
+function H.speechTime(h,time)
+  assert(h.speech,'no speech clip');lm.Speech.seek(h.speech,time);h.speech.external=true
+end
+function H.stopSpeech(h) h.speech=nil;if h.os then h.os.tongue=0 end end
 function H.look(h,x,y)
   assert(h.organs,'facial organs required');lm.FacialOrgans.look(h.os,x,y)
 end
@@ -192,7 +199,16 @@ function H.update(h,dt,dx,dz,run)
       lm.Hand.grip(h.hands[side],h.grip[side],s.angles)
     end
   end
-  if h.face then lm.Face.update(h.fs,dt);lm.Face.angles(h.fs,s.angles) end
+  if h.face then
+    local speech
+    if h.speech then
+      if not h.speech.external then lm.Speech.update(h.speech,dt) end
+      speech=lm.Speech.sample(h.speech.clip,h.speech.time)
+      if h.speech.time>=h.speech.clip.duration then H.stopSpeech(h);speech=nil end
+    end
+    lm.Face.update(h.fs,dt,speech);lm.Face.angles(h.fs,s.angles)
+    if h.os then h.os.tongue=speech and speech.tongue or 0 end
+  end
   s.angles.pelvis[2]=h.heading
   for j=1,3 do s.translation[j]=s.translation[j]+h.position[j] end
   h.pose=lm.Rig.pose(h.rig,s.angles,s.translation)
