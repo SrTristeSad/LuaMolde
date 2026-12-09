@@ -6,8 +6,9 @@ local V=lm.View
 local sample=require('examples.drawing')
 local UI={};UI.__index=UI
 local function clamp(x,a,b) return math.max(a,math.min(b,x)) end
-function UI.new()
-  return setmetatable({state=E.new{calibration=sample.calibration,rows=sample.rows,labels=sample.labels,bones=sample.bones},active='front',images={},renderer=L.new(),yaw=math.pi,pitch=.12,zoom=1,angle=0,playing=false,clock=0,selectedRow=2,status='Select a view, then drop a PNG. Drag handles to edit.'},UI)
+function UI.new(doc)
+  doc=doc or {calibration=sample.calibration,rows=sample.rows,labels=sample.labels,bones=sample.bones}
+  return setmetatable({state=E.new(doc),active='front',images={},renderer=L.new(),yaw=math.pi,pitch=.12,zoom=1,angle=0,playing=false,clock=0,selectedRow=2,status='Select a view, then drop a PNG. Drag handles to edit.'},UI)
 end
 function UI:layout(w,h)
   local gap=12;local pw=(w-4*gap)/3;local ph=h-154
@@ -65,9 +66,11 @@ function UI:draw()
       end
       g.setLineWidth(1);g.setScissor()
     else
-      local r=self.state.result;local pose=lm.Rig.pose(r.binding.rig,{lower={self.angle,0,0}})
+      local r=self.state.result;local bone=r.binding.rig.bones[#r.binding.rig.bones];local pose=lm.Rig.pose(r.binding.rig,{[bone.name]={self.angle,0,0}})
       local mesh=lm.Rig.deform(r.binding,pose)
-      local c=V.camera{x=p.x+p.w/2,y=p.y+p.h/2+10,center={0,r.model.height/2,0},scale=math.min(p.w,p.h)*.8/r.model.height*self.zoom,yaw=self.yaw,pitch=self.pitch}
+      local first,last=r.pattern.sections[1],r.pattern.sections[#r.pattern.sections];local lo,hi={math.huge,math.huge,math.huge},{-math.huge,-math.huge,-math.huge}
+      for _,v in ipairs(r.mesh.vertices) do for j,q in ipairs({v.x,v.y,v.z}) do lo[j]=math.min(lo[j],q);hi[j]=math.max(hi[j],q) end end
+      local c=V.camera{x=p.x+p.w/2,y=p.y+p.h/2+10,center={(lo[1]+hi[1])/2,(lo[2]+hi[2])/2,(lo[3]+hi[3])/2},scale=math.min(p.w,p.h)*.8/math.max(hi[1]-lo[1],hi[2]-lo[2],hi[3]-lo[3])*self.zoom,yaw=self.yaw,pitch=self.pitch}
       g.setScissor(p.x+2,p.y+24,p.w-4,p.h-26)
       local img=self.images.front;L.draw(self.renderer,mesh,c,{texture=img and img.texture or nil,wire=true,color={.77,.86,.98,1}})
       L.bones(self.renderer,pose,c);g.setScissor()

@@ -4,7 +4,7 @@ local V,L=require('luamolde.view'),require('luamolde.loveview')
 local cube=require('examples.cube')
 local H=require('examples.humanoid')
 local humanoid
-local drawingEditor
+local drawingEditor,characterEditor
 local drawing,drawingTexture,drawingPose,drawingSkin,drawingPlayer,drawingError
 local presetIndex=1
 local detailedHands=false
@@ -57,6 +57,7 @@ function love.load()
 end
 function love.update(dt)
   dt=math.min(dt,.05)
+  if scene==6 then characterEditor:update(dt);return end
   if scene==5 then drawingEditor:update(dt);return end
   local speed=1.5*dt
   if love.keyboard.isDown('left') then yaw=yaw-speed end
@@ -82,6 +83,7 @@ function love.update(dt)
   end
 end
 function love.draw()
+  if scene==6 then characterEditor:draw();return end
   if scene==5 then drawingEditor:draw();return end
   local g=love.graphics;local w,h=g.getDimensions();g.clear(.075,.095,.13,1,true,true)
   local c=V.camera{yaw=yaw,pitch=pitch,x=w/2,y=h/2+12,scale=math.min(w,h)*(scene==1 and .19 or scene==3 and (.027*26/humanoid.height) or .038)*zoom,center=scene==1 and {.5,.5,0} or scene==3 and {humanoid.position[1],humanoid.height/2,humanoid.position[3]} or {0,9,0}}
@@ -121,7 +123,7 @@ function love.draw()
   end
   g.setColor(.88,.94,1,1);g.print('LUAMOLDE  /  GEOMETRY LAB',20,20);g.print(scene==1 and ('Origami cube | fold '..math.floor(fold*100)..'%') or (scene==3 and ('Humanoid | '..presets[presetIndex].name..' | '..humanoid.mode) or (scene==4 and '2D drawing | reconstructed arm' or (flat and 'Flat pattern' or 'Animated arm'))),20,45)
   g.print('Faces drawn: '..count..' | '..love.timer.getFPS()..' FPS | '..(gpu and 'Perspective / depth' or 'Orthographic'),20,70)
-  g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   4 Drawing   5 Editor   Arrows / drag / wheel: camera',20,h-72)
+  g.setColor(.7,.78,.87,1);g.print('1 Cube   2 Arm   3 Humanoid   4 Drawing   5 Editor   6 Assembly',20,h-72)
   if scene==4 then g.print(drawingError or (drawingTexture and 'Custom front texture loaded' or 'Sample contours | optional drawing-front.png'),20,h-96) end
   if scene==3 then g.print('IJKL Move   Shift Run   G Jump   H Squat   N Body preset',20,h-96) end
   if scene==3 then g.print('M Detailed hands | U Left grip | O Right grip',20,h-120) end
@@ -130,12 +132,14 @@ function love.draw()
   g.print('B Bones   V Anatomy   C Collision boxes   T Texture   P Projection',20,h-24)
 end
 function love.keypressed(k)
-  if scene==5 and k~='1' and k~='2' and k~='3' and k~='4' then drawingEditor:key(k);return end
+  if scene==6 and not ({['1']=true,['2']=true,['3']=true,['4']=true,['5']=true,['6']=true})[k] then characterEditor:key(k);return end
+  if scene==5 and k~='1' and k~='2' and k~='3' and k~='4' and k~='6' then drawingEditor:key(k);return end
   if k=='1' then scene=1;yaw,pitch,zoom=.4,.15,1
   elseif k=='2' then scene=2;yaw,pitch,zoom=.4,.15,1
   elseif k=='3' then scene=3;yaw,pitch,zoom=.4,.15,1
   elseif k=='4' then scene=4;yaw,pitch,zoom=math.pi,0,1
   elseif k=='5' then scene=5
+  elseif k=='6' then if not characterEditor then characterEditor=require('examples.character_editor').new() end;scene=6
   elseif k=='x' and scene==3 then
     facialOrgans=not facialOrgans;if facialOrgans then detailedFace=true end
     humanoid=buildBody(presets[presetIndex].options);expressionIndex=1
@@ -172,16 +176,17 @@ function love.keypressed(k)
   elseif k=='t' then textured=not textured elseif k=='p' then perspective=not perspective end
 end
 function love.mousepressed(x,y,button)
-  if scene==5 then drawingEditor:press(x,y,button) end
+  if scene==6 then characterEditor:press(x,y,button) elseif scene==5 then drawingEditor:press(x,y,button) end
 end
 function love.mousereleased(x,y,button)
-  if scene==5 then drawingEditor:release(button) end
+  if scene==6 then characterEditor:release(button) elseif scene==5 then drawingEditor:release(button) end
 end
 function love.filedropped(file)
-  if scene==5 then drawingEditor:drop(file) end
+  if scene==6 then characterEditor:drop(file) elseif scene==5 then drawingEditor:drop(file) end
 end
 function love.mousemoved(x,y,dx,dy)
+  if scene==6 then characterEditor:move(x,y,dx,dy);return end
   if scene==5 then drawingEditor:move(x,y,dx,dy);return end
   if love.mouse.isDown(1) then yaw=yaw+dx*.01;pitch=math.max(-1.5,math.min(1.5,pitch+dy*.01)) end
 end
-function love.wheelmoved(_,y) if scene==5 then drawingEditor:wheel(y);return end;zoom=math.max(.25,math.min(4,zoom*math.exp(y*.1))) end
+function love.wheelmoved(_,y) if scene==6 then characterEditor:wheel(y);return end;if scene==5 then drawingEditor:wheel(y);return end;zoom=math.max(.25,math.min(4,zoom*math.exp(y*.1))) end

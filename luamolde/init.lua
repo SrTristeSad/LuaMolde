@@ -1,5 +1,5 @@
 return {
-  version="0.30.0-dev",
+  version="0.31.0-dev",
   Pattern=require("luamolde.pattern"),
   Mesh=require("luamolde.mesh"),
   Assembly=require("luamolde.assembly"),
@@ -27,5 +27,6 @@ return {
   FacialOrgans=require("luamolde.facial_organs"),
   Speech=require("luamolde.speech"),
   Drawing=require("luamolde.drawing"),
-  DrawingEditor=require("luamolde.drawing_editor")
+  DrawingEditor=require("luamolde.drawing_editor"),
+  Character=require("luamolde.character")
 }

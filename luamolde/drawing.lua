@@ -99,7 +99,8 @@ function D.tube(m,rows,options)
     local x=a.x+(b.x-a.x)*t;local z=a.z+(b.z-a.z)*t
     for _,id in ipairs(ring) do local v=mesh.vertices[id];v.x=v.x+x;v.y=y;v.z=v.z+z end
   end
-  if options.closed then cap(mesh,mesh.rings[1],true);cap(mesh,mesh.rings[#mesh.rings],false) end
+  if options.closed or options.capStart then cap(mesh,mesh.rings[1],true) end
+  if options.closed or options.capFinish then cap(mesh,mesh.rings[#mesh.rings],false) end
   return mesh,pattern,sections
 end
 -- A single-view projection deliberately maps both sides of the object.
